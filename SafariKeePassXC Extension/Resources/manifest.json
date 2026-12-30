@@ -15,7 +15,7 @@
     "content_scripts": [{
         "js": [ "content.js" ],
         "matches": [ "http://*/*", "https://*/*" ],
-        "all_frames": false
+        "all_frames": true
     }],
 
     "action": {

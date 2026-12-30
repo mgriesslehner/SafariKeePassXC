@@ -93,6 +93,8 @@ async function fill(entry) {
         const tab = await activeTab();
         await browser.tabs.sendMessage(tab.id, {
             action: "fill-credentials",
+            // The entry belongs to the tab's URL; frames of any other origin must not receive it.
+            url: tab.url,
             login: entry.login,
             password: entry.password,
         });

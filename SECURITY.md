@@ -28,8 +28,6 @@ Security-relevant areas include:
 - **Credentials are plaintext in process memory and on the local sockets.** Autofill needs the clear-text
   password in the content script. The sockets are local, owned by the user, and the bridge requires the
   token; the KeePassXC leg uses KeePassXC-Browser's encryption.
-- **Autofill runs in the top frame only** (`all_frames` is disabled), so embedded cross-origin frames
-  can't receive credentials.
 - **Socket timeouts** bound every connect, send and receive, so a hung peer can't block the app forever.
 
 General bugs that don't have security impact (UI glitches, autofill not matching a site, etc.) should

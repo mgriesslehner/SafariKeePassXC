@@ -6,9 +6,9 @@
 // best match. KeePassXC returns entries best-match-first. TOTP fields
 // (autocomplete="one-time-code" etc.) are filled from the entry's `totp`.
 //
-// The manifest sets all_frames:false, so this only runs in the top frame and
-// cross-origin iframes never get credentials. Trade-off: login forms inside
-// iframes (e.g. some SSO embeds) are no longer autofilled.
+// The manifest's all_frames:true runs this in every iframe incl. cross-origin.
+// Autofill there is safe: the background looks up logins by the frame's own URL.
+// Fill-on-demand from the popup is only applied in frames matching the tab's origin.
 
 (() => {
     "use strict";
@@ -269,6 +269,13 @@
 
     browser.runtime.onMessage.addListener((request) => {
         if (request?.action !== "fill-credentials") return;
+        // tabs.sendMessage reaches every frame. The entry was chosen for the tab's URL,
+        // so only fill in frames of that same origin, never in cross-origin iframes.
+        try {
+            if (new URL(request.url).origin !== window.location.origin) return;
+        } catch {
+            return;
+        }
         const fields = findLoginFields();
         if (!fields) return;
         if (fields.usernameField) {
