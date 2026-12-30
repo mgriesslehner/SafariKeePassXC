@@ -20,13 +20,6 @@
 			remoteGlobalIDString = 285A922F301A3D3C0095A821;
 			remoteInfo = SafariKeePassXC;
 		};
-		285A9255301A3D3D0095A821 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 285A9228301A3D3C0095A821 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = 285A922F301A3D3C0095A821;
-			remoteInfo = SafariKeePassXC;
-		};
 		285A9262301A3D3D0095A821 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 285A9228301A3D3C0095A821 /* Project object */;
@@ -53,7 +46,6 @@
 /* Begin PBXFileReference section */
 		285A9230301A3D3C0095A821 /* SafariKeePassXC.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SafariKeePassXC.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		285A924A301A3D3D0095A821 /* SafariKeePassXCTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SafariKeePassXCTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		285A9254301A3D3D0095A821 /* SafariKeePassXCUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SafariKeePassXCUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		285A9260301A3D3D0095A821 /* SafariKeePassXC Extension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "SafariKeePassXC Extension.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -109,13 +101,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		285A9251301A3D3D0095A821 /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		285A925D301A3D3D0095A821 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -142,7 +127,6 @@
 			children = (
 				285A9230301A3D3C0095A821 /* SafariKeePassXC.app */,
 				285A924A301A3D3D0095A821 /* SafariKeePassXCTests.xctest */,
-				285A9254301A3D3D0095A821 /* SafariKeePassXCUITests.xctest */,
 				285A9260301A3D3D0095A821 /* SafariKeePassXC Extension.appex */,
 			);
 			name = Products;
@@ -207,26 +191,6 @@
 			productReference = 285A924A301A3D3D0095A821 /* SafariKeePassXCTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
-		285A9253301A3D3D0095A821 /* SafariKeePassXCUITests */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = 285A9286301A3D3D0095A821 /* Build configuration list for PBXNativeTarget "SafariKeePassXCUITests" */;
-			buildPhases = (
-				285A9250301A3D3D0095A821 /* Sources */,
-				285A9251301A3D3D0095A821 /* Frameworks */,
-				285A9252301A3D3D0095A821 /* Resources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				285A9256301A3D3D0095A821 /* PBXTargetDependency */,
-			);
-			name = SafariKeePassXCUITests;
-			packageProductDependencies = (
-			);
-			productName = SafariKeePassXCUITests;
-			productReference = 285A9254301A3D3D0095A821 /* SafariKeePassXCUITests.xctest */;
-			productType = "com.apple.product-type.bundle.ui-testing";
-		};
 		285A925F301A3D3D0095A821 /* SafariKeePassXC Extension */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 285A927A301A3D3D0095A821 /* Build configuration list for PBXNativeTarget "SafariKeePassXC Extension" */;
@@ -266,10 +230,6 @@
 						CreatedOnToolsVersion = 26.6;
 						TestTargetID = 285A922F301A3D3C0095A821;
 					};
-					285A9253301A3D3D0095A821 = {
-						CreatedOnToolsVersion = 26.6;
-						TestTargetID = 285A922F301A3D3C0095A821;
-					};
 					285A925F301A3D3D0095A821 = {
 						CreatedOnToolsVersion = 26.6;
 					};
@@ -294,7 +254,6 @@
 			targets = (
 				285A922F301A3D3C0095A821 /* SafariKeePassXC */,
 				285A9249301A3D3D0095A821 /* SafariKeePassXCTests */,
-				285A9253301A3D3D0095A821 /* SafariKeePassXCUITests */,
 				285A925F301A3D3D0095A821 /* SafariKeePassXC Extension */,
 			);
 		};
@@ -309,13 +268,6 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		285A9248301A3D3D0095A821 /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		285A9252301A3D3D0095A821 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -346,13 +298,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		285A9250301A3D3D0095A821 /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		285A925C301A3D3D0095A821 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -367,11 +312,6 @@
 			isa = PBXTargetDependency;
 			target = 285A922F301A3D3C0095A821 /* SafariKeePassXC */;
 			targetProxy = 285A924B301A3D3D0095A821 /* PBXContainerItemProxy */;
-		};
-		285A9256301A3D3D0095A821 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = 285A922F301A3D3C0095A821 /* SafariKeePassXC */;
-			targetProxy = 285A9255301A3D3D0095A821 /* PBXContainerItemProxy */;
 		};
 		285A9263301A3D3D0095A821 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -725,46 +665,6 @@
 			};
 			name = Release;
 		};
-		285A9287301A3D3D0095A821 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEAD_CODE_STRIPPING = YES;
-				DEVELOPMENT_TEAM = 7JA2A4L8LB;
-				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = at.griesslehner.SafariKeePassXCUITests;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				STRING_CATALOG_GENERATE_SYMBOLS = NO;
-				SWIFT_APPROACHABLE_CONCURRENCY = YES;
-				SWIFT_EMIT_LOC_STRINGS = NO;
-				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
-				TEST_TARGET_NAME = SafariKeePassXC;
-			};
-			name = Debug;
-		};
-		285A9288301A3D3D0095A821 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEAD_CODE_STRIPPING = YES;
-				DEVELOPMENT_TEAM = 7JA2A4L8LB;
-				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = at.griesslehner.SafariKeePassXCUITests;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				STRING_CATALOG_GENERATE_SYMBOLS = NO;
-				SWIFT_APPROACHABLE_CONCURRENCY = YES;
-				SWIFT_EMIT_LOC_STRINGS = NO;
-				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
-				TEST_TARGET_NAME = SafariKeePassXC;
-			};
-			name = Release;
-		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -800,15 +700,6 @@
 			buildConfigurations = (
 				285A9284301A3D3D0095A821 /* Debug */,
 				285A9285301A3D3D0095A821 /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		285A9286301A3D3D0095A821 /* Build configuration list for PBXNativeTarget "SafariKeePassXCUITests" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				285A9287301A3D3D0095A821 /* Debug */,
-				285A9288301A3D3D0095A821 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
