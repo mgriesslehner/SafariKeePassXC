@@ -29,6 +29,10 @@ Security-relevant areas include:
   password in the content script. The sockets are local, owned by the user, and the bridge requires the
   token; the KeePassXC leg uses KeePassXC-Browser's encryption.
 - **Socket timeouts** bound every connect, send and receive, so a hung peer can't block the app forever.
+- **The Apple Developer Team ID is committed in `project.pbxproj`.** It isn't a secret (it's embedded in every
+  signed build), and the Keychain access group is derived from it, so changing it would make stored
+  tokens and associations unreadable. Contributors set their own team locally and don't commit that
+  change (see CONTRIBUTING.md).
 
 General bugs that don't have security impact (UI glitches, autofill not matching a site, etc.) should
 be reported as normal GitHub issues instead.
