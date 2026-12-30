@@ -104,6 +104,17 @@ button.entry:hover {
     width: 100%;
 }
 
+.setting {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    margin-top: 12px;
+}
+
+.setting input {
+    margin: 0;
+}
+
 .actions {
     display: flex;
     flex-direction: column;

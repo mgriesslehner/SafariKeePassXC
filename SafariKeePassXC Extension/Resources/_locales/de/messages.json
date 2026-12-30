@@ -103,5 +103,8 @@
     },
     "save_group_default": {
         "message": "Standardgruppe (KeePassXC-Browser Passwords)"
+    },
+    "autofill_on_load_label": {
+        "message": "Logins beim Laden einer Seite automatisch ausfüllen"
     }
 }

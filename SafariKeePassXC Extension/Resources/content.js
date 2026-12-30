@@ -16,6 +16,7 @@
     let requestId = 0;
     const filledFields = new WeakSet();
     let knownEntries = null;
+    let autofillOnLoad = false; // until the setting has been read
     let lastHref = window.location.href;
 
     // -- Helpers --
@@ -83,8 +84,10 @@
         if (!fields || filledFields.has(fields.passwordField)) return;
         if (fields.passwordField.value) return;
 
+        // Looked up even when autofill is off: the save banner needs the known
+        // entries to tell a new login from an existing one.
         const entries = await fetchLogins();
-        if (!entries) return;
+        if (!entries || !autofillOnLoad) return;
 
         const entry = entries.find((candidate) => !candidate.expired) ?? entries[0];
         if (!entry) return;
@@ -109,12 +112,13 @@
     }
 
     async function attemptTotpFill() {
+        if (!autofillOnLoad) return;
         const field = findTotpField();
         if (!field || filledFields.has(field) || field.value) return;
 
         const entries = await fetchLogins();
         const entry = (entries ?? []).find((candidate) => candidate.totp);
-        if (!entry) return;
+        if (!entry || !autofillOnLoad) return;
 
         setValue(field, entry.totp);
         filledFields.add(field);
@@ -296,7 +300,18 @@
         attemptAutofill();
         attemptTotpFill();
     }
-    scan();
+
+    // Autofill on page load is on unless it was turned off in the popup. If the
+    // setting can't be read, nothing is filled automatically.
+    browser.storage.local.get("autofillOnLoad").then((stored) => {
+        autofillOnLoad = stored.autofillOnLoad !== false;
+        scan();
+    }).catch(() => {});
+
+    browser.storage.onChanged.addListener((changes, area) => {
+        if (area !== "local" || !changes.autofillOnLoad) return;
+        autofillOnLoad = changes.autofillOnLoad.newValue !== false;
+    });
 
     let debounce = null;
     const observer = new MutationObserver(() => {
