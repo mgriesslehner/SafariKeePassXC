@@ -40,6 +40,35 @@ Safari Extension (sandboxed)  <--Unix socket-->  Host App (BridgeServer)  <--Uni
 
 - [SafariKeePassXC Official Website](https://www.griesslehner.at/safarikeepassxc.html) 
 
+Starting with the next release, each version's DMG is also attached to its
+[GitHub Release](https://github.com/mgriesslehner/SafariKeePassXC/releases) together with a SHA-256
+checksum, and the release tag is signed. Older releases (1.2 – 1.2.3) have neither.
+
+### Verifying a download
+
+Check the checksum against the one in the release notes (or the attached `.sha256` file):
+
+```bash
+shasum -a 256 SafariKeePassXC-<version>.dmg
+```
+
+The DMG itself is signed, notarized and stapled, so you can check it directly, and then the app inside it
+(after copying it to `/Applications`):
+
+```bash
+hdiutil verify SafariKeePassXC-<version>.dmg
+codesign --verify --verbose=2 SafariKeePassXC-<version>.dmg
+xcrun stapler validate SafariKeePassXC-<version>.dmg
+codesign --verify --deep --strict --verbose=2 /Applications/SafariKeePassXC.app
+codesign -dvv /Applications/SafariKeePassXC.app 2>&1 | grep -E "Authority|TeamIdentifier"
+spctl --assess --type execute --verbose /Applications/SafariKeePassXC.app
+xcrun stapler validate /Applications/SafariKeePassXC.app
+```
+
+`TeamIdentifier` should be `7JA2A4L8LB`. These checks show that a download is intact and was signed and
+notarized by the developer. They don't prove the binary was built from the tagged source, because builds
+are not reproducible and there is no CI build.
+
 ## Building
 
 1. Open `SafariKeePassXC.xcodeproj` in Xcode.
