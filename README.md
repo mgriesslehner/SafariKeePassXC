@@ -40,7 +40,7 @@ Safari Extension (sandboxed)  <--Unix socket-->  Host App (BridgeServer)  <--Uni
 
 - [SafariKeePassXC Official Website](https://www.griesslehner.at/safarikeepassxc.html) 
 
-Starting with the next release, each version's DMG is also attached to its
+Since 1.2.4, each version's DMG is attached to its
 [GitHub Release](https://github.com/mgriesslehner/SafariKeePassXC/releases) together with a SHA-256
 checksum, and the release tag is signed. Older releases (1.2 – 1.2.3) have neither.
 
