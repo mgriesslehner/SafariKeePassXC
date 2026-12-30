@@ -82,6 +82,30 @@ actor KeePassXCClient {
     private var hostPublicKey: Bytes?
     private var clientID: String?
 
+    // Actors are reentrant: every `await` below lets another request in. All
+    // requests share one socket, so a second request would read (and drop as
+    // "unsolicited") the first one's response, leaving it to time out. Each
+    // public operation therefore holds this gate from start to finish.
+    private var isBusy = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    private func acquire() async {
+        guard isBusy else {
+            isBusy = true
+            return
+        }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    private func release() {
+        // Hand the gate straight to the next waiter (isBusy stays true), FIFO.
+        if waiters.isEmpty {
+            isBusy = false
+        } else {
+            waiters.removeFirst().resume()
+        }
+    }
+
     // MARK: Public API
 
     func ping() -> [String: Any] {
@@ -89,6 +113,9 @@ actor KeePassXCClient {
     }
 
     func status() async -> KeePassXCStatus {
+        await acquire()
+        defer { release() }
+
         do {
             try await ensureSession()
         } catch {
@@ -142,6 +169,9 @@ actor KeePassXCClient {
     }
 
     func associate() async throws -> Association {
+        await acquire()
+        defer { release() }
+
         try await ensureSession()
 
         guard let crypto else {
@@ -179,6 +209,9 @@ actor KeePassXCClient {
         for url: String,
         submitUrl: String? = nil
     ) async throws -> [LoginEntry] {
+        await acquire()
+        defer { release() }
+
         guard let association = store.load() else {
             throw KeePassXCError.notAssociated
         }
@@ -229,6 +262,9 @@ actor KeePassXCClient {
         group: String? = nil,
         groupUuid: String? = nil
     ) async throws {
+        await acquire()
+        defer { release() }
+
         guard let association = store.load() else {
             throw KeePassXCError.notAssociated
         }
@@ -266,6 +302,9 @@ actor KeePassXCClient {
     }
 
     func databaseGroups() async throws -> [DatabaseGroup] {
+        await acquire()
+        defer { release() }
+
         try await ensureSession()
 
         let response = try await sendEncrypted(
@@ -313,6 +352,9 @@ actor KeePassXCClient {
     }
 
     func generatePassword() async throws -> String {
+        await acquire()
+        defer { release() }
+
         try await ensureSession()
 
         let response = try await sendEncrypted(
