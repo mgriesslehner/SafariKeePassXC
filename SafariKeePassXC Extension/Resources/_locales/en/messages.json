@@ -137,5 +137,9 @@
     "save_group_default": {
         "message": "Default group (KeePassXC-Browser Passwords)",
         "description": "Dropdown option for KeePassXC's default browser group."
+    },
+    "autofill_on_load_label": {
+        "message": "Fill logins automatically when a page loads",
+        "description": "Label of the checkbox that turns autofill on page load on or off."
     }
 }

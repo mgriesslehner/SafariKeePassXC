@@ -14,6 +14,7 @@ const resultView = document.getElementById("result");
 const associateButton = document.getElementById("associate");
 const groupSection = document.getElementById("group-section");
 const groupSelect = document.getElementById("save-group");
+const autofillCheckbox = document.getElementById("autofill-on-load");
 
 function api(message) {
     return browser.runtime.sendMessage({ id: ++requestId, ...message });
@@ -177,6 +178,17 @@ async function saveGroupChoice() {
     }
 }
 
+// -- Autofill setting --
+
+async function loadAutofillSetting() {
+    const stored = await browser.storage.local.get("autofillOnLoad");
+    autofillCheckbox.checked = stored.autofillOnLoad !== false;
+}
+
+async function saveAutofillSetting() {
+    await browser.storage.local.set({ autofillOnLoad: autofillCheckbox.checked });
+}
+
 // -- Actions --
 
 async function associate() {
@@ -286,8 +298,10 @@ async function init() {
 localizeDocument();
 associateButton.addEventListener("click", associate);
 groupSelect.addEventListener("change", saveGroupChoice);
+autofillCheckbox.addEventListener("change", saveAutofillSetting);
 document.getElementById("generate").addEventListener("click", generatePassword);
 document.getElementById("totp").addEventListener("click", copyTotp);
 
 loadVersion();
+loadAutofillSetting();
 init();
