@@ -85,11 +85,11 @@
         }
     },
     "copied_to_clipboard": {
-        "message": "(copied to clipboard)",
+        "message": "(copied to clipboard, cleared after 30 seconds)",
         "description": "Appended after a value that was copied to the clipboard."
     },
     "password_copied": {
-        "message": "Password generated and copied to the clipboard.",
+        "message": "Password generated and copied to the clipboard. It is cleared after 30 seconds.",
         "description": "Shown after a generated password was copied; the password itself is never displayed."
     },
     "clipboard_failed": {
@@ -138,8 +138,27 @@
         "message": "Default group (KeePassXC-Browser Passwords)",
         "description": "Dropdown option for KeePassXC's default browser group."
     },
+    "fill_on_click_label": {
+        "message": "Fill in a login when clicking into the login field (HTTPS only)",
+        "description": "Label of the checkbox that turns filling on a click into an empty login field on or off. On by default; only applies to HTTPS pages."
+    },
     "autofill_on_load_label": {
         "message": "Fill logins automatically when a page loads (HTTPS only)",
         "description": "Label of the checkbox that turns autofill on page load on or off. Off by default; only applies to HTTPS pages."
+    },
+    "save_banner_unclear": {
+        "message": "KeePassXC didn't answer in time. Please check in KeePassXC whether the login was saved.",
+        "description": "Banner text when saving timed out; the save may still have happened."
+    },
+    "save_banner_failed": {
+        "message": "Could not save: $DETAILS$",
+        "description": "Banner text when KeePassXC rejected the save.",
+        "placeholders": {
+            "details": { "content": "$1", "example": "keepassxc_error 1: Database not opened" }
+        }
+    },
+    "error_timeout": {
+        "message": "KeePassXC didn't answer in time. Is a KeePassXC dialog waiting for you?",
+        "description": "Popup error when a request to KeePassXC timed out."
     }
 }

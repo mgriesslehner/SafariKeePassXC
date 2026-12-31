@@ -128,12 +128,15 @@ var __listener = null;
 var __clock = 1000000;
 var __storage = {};
 var __reply;
+// What KeePassXC answers to get-logins; by default it knows nothing for the page.
+var __logins = { success: false, error: "keepassxc_error 15: No logins found" };
 Date.now = function () { return __clock; };
 var browser = {
     runtime: {
         onMessage: { addListener: function (listener) { __listener = listener; } },
         sendNativeMessage: function (appId, message) {
             __sent.push(message);
+            if (message.action === "get-logins") return Promise.resolve(__logins);
             return Promise.resolve({ success: true, result: {} });
         },
     },
@@ -192,6 +195,15 @@ private extension ScriptHarness {
     var nativeMessages: [[String: Any]] {
         json("__sent") as? [[String: Any]] ?? []
     }
+
+    // what actually got written to KeePassXC
+    var saves: [[String: Any]] {
+        nativeMessages.filter { $0["action"] as? String == "set-login" }
+    }
+
+    var lookups: [[String: Any]] {
+        nativeMessages.filter { $0["action"] as? String == "get-logins" }
+    }
 }
 
 @Suite("background.js save banner")
@@ -208,7 +220,7 @@ struct SaveBannerTests {
         let reply = harness.confirm(from: topFrame)
 
         #expect(reply["success"] as? Bool == true)
-        let sent = harness.nativeMessages
+        let sent = harness.saves
         #expect(sent.count == 1)
         #expect(sent.first?["action"] as? String == "set-login")
         #expect(sent.first?["login"] as? String == "alice")
@@ -227,7 +239,7 @@ struct SaveBannerTests {
 
         // still alice, we dont want mallory here
         harness.confirm(from: topFrame)
-        let sent = harness.nativeMessages
+        let sent = harness.saves
         #expect(sent.count == 1)
         #expect(sent.first?["login"] as? String == "alice")
         #expect(harness.exceptions.isEmpty)
@@ -311,7 +323,9 @@ struct SaveBannerTests {
 
         let reply = harness.queue("alice", from: sender(url: pageURL, tabId: nil))
 
-        #expect(reply["error"] as? String == "no_tab")
+        // without a tab the sender counts as the popup, which may not queue saves
+        #expect(reply["error"] as? String == "forbidden_action")
+        #expect(harness.nativeMessages.isEmpty)
         #expect(harness.exceptions.isEmpty)
     }
 
@@ -322,7 +336,7 @@ struct SaveBannerTests {
         let reply = harness.confirm(from: sender(url: "https://other.test/", tabURL: "https://other.test/"))
 
         #expect(reply["error"] as? String == "nothing_pending")
-        #expect(harness.nativeMessages.isEmpty)
+        #expect(harness.saves.isEmpty)
         #expect(harness.exceptions.isEmpty)
     }
 
@@ -336,7 +350,7 @@ struct SaveBannerTests {
         let reply = harness.confirm(from: topFrame)
 
         #expect((reply["success"] as? Bool == true) == accepted)
-        #expect(harness.nativeMessages.count == (accepted ? 1 : 0))
+        #expect(harness.saves.count == (accepted ? 1 : 0))
         #expect(harness.exceptions.isEmpty)
     }
 
@@ -346,7 +360,7 @@ struct SaveBannerTests {
         let reply = harness.confirm(from: topFrame)
 
         #expect(reply["error"] as? String == "nothing_pending")
-        #expect(harness.nativeMessages.isEmpty)
+        #expect(harness.saves.isEmpty)
     }
 
     @Test func aPendingSaveCanOnlyBeConfirmedOnce() throws {
@@ -357,7 +371,7 @@ struct SaveBannerTests {
         let second = harness.confirm(from: topFrame)
 
         #expect(second["error"] as? String == "nothing_pending")
-        #expect(harness.nativeMessages.count == 1)
+        #expect(harness.saves.count == 1)
     }
 
     @Test func aPendingSaveBelongsToItsTab() throws {
@@ -367,7 +381,7 @@ struct SaveBannerTests {
         let otherTab = harness.confirm(from: sender(url: pageURL, tabId: 2, tabURL: pageURL))
 
         #expect(otherTab["error"] as? String == "nothing_pending")
-        #expect(harness.nativeMessages.isEmpty)
+        #expect(harness.saves.isEmpty)
         // tab 1 still has its save
         #expect(harness.confirm(from: topFrame)["success"] as? Bool == true)
         #expect(harness.exceptions.isEmpty)
@@ -380,7 +394,7 @@ struct SaveBannerTests {
 
         harness.confirm(from: topFrame)
 
-        let sent = harness.nativeMessages
+        let sent = harness.saves
         #expect(sent.count == 1)
         #expect(sent.first?["login"] as? String == "bob")
     }
@@ -394,7 +408,7 @@ struct SaveBannerTests {
 
         #expect(dismissed["success"] as? Bool == true)
         #expect(reply["error"] as? String == "nothing_pending")
-        #expect(harness.nativeMessages.isEmpty)
+        #expect(harness.saves.isEmpty)
     }
 
     @Test func queueStoresTheSenderURLNotTheOneInTheMessage() throws {
@@ -406,7 +420,7 @@ struct SaveBannerTests {
 
         harness.confirm(from: topFrame)
 
-        #expect(harness.nativeMessages.first?["url"] as? String == pageURL)
+        #expect(harness.saves.first?["url"] as? String == pageURL)
         #expect(harness.exceptions.isEmpty)
     }
 
@@ -417,7 +431,7 @@ struct SaveBannerTests {
 
         harness.confirm(from: topFrame)
 
-        let message = harness.nativeMessages.first
+        let message = harness.saves.first
         #expect(message?["group"] as? String == "Work")
         #expect(message?["groupUuid"] as? String == "g1")
         #expect(harness.exceptions.isEmpty)
@@ -474,10 +488,10 @@ struct SaveBannerTests {
 
         #expect(query["result"] is NSNull)
         #expect(confirmed["error"] as? String == "not_top_frame")
-        #expect(harness.nativeMessages.isEmpty)
+        #expect(harness.saves.isEmpty)
         // still there for the top frame
         harness.confirm(from: topFrame)
-        #expect(harness.nativeMessages.first?["login"] as? String == "alice")
+        #expect(harness.saves.first?["login"] as? String == "alice")
         #expect(harness.exceptions.isEmpty)
     }
 
@@ -509,18 +523,82 @@ struct SaveBannerTests {
         #expect(harness.exceptions.isEmpty)
     }
 
-    @Test func bannerKnowsWhenItIsAnUpdate() throws {
-        let harness = try makeHarness()
-        harness.send(
-            ["action": "queue-save", "login": "alice", "password": "x", "uuid": "u1"],
-            from: topFrame
-        )
+    // MARK: new, update or unchanged: KeePassXC decides, not the page
 
+    private let knowsAlice = #"__logins = { success: true, result: { entries: [{ login: "alice", password: "old", uuid: "u1" }] } };"#
+
+    @Test func aKnownLoginWithANewPasswordIsAnUpdateOfThatEntry() throws {
+        let harness = try makeHarness()
+        harness.eval(knowsAlice)
+
+        let queued = harness.send(["action": "queue-save", "login": "alice", "password": "new"], from: topFrame)
         let reply = harness.send(["action": "get-pending-save"], from: topFrame)
         harness.confirm(from: topFrame)
 
+        #expect((queued["result"] as? [String: Any])?["isUpdate"] as? Bool == true)
         #expect((reply["result"] as? [String: Any])?["isUpdate"] as? Bool == true)
-        #expect(harness.nativeMessages.first?["uuid"] as? String == "u1")
+        #expect(harness.saves.first?["uuid"] as? String == "u1")
+        #expect(harness.exceptions.isEmpty)
+    }
+
+    @Test func aUuidFromThePageIsIgnored() throws {
+        let harness = try makeHarness()
+
+        harness.send(
+            ["action": "queue-save", "login": "mallory", "password": "x", "uuid": "someone-elses-entry"],
+            from: topFrame
+        )
+        harness.confirm(from: topFrame)
+
+        #expect(harness.saves.count == 1)
+        #expect(harness.saves.first?["uuid"] == nil)
+    }
+
+    @Test func alreadySavedCredentialsQueueNothing() throws {
+        let harness = try makeHarness()
+        harness.eval(knowsAlice)
+
+        let queued = harness.send(["action": "queue-save", "login": "alice", "password": "old"], from: topFrame)
+
+        #expect(queued["success"] as? Bool == true)
+        #expect(queued["result"] is NSNull)
+        #expect(harness.send(["action": "get-pending-save"], from: topFrame)["result"] is NSNull)
+        #expect(harness.confirm(from: topFrame)["error"] as? String == "nothing_pending")
+        #expect(harness.saves.isEmpty)
+    }
+
+    @Test func theLookupUsesTheSenderURL() throws {
+        let harness = try makeHarness()
+
+        harness.send(["action": "queue-save", "login": "alice", "password": "x", "url": "https://evil.test/"], from: topFrame)
+
+        #expect(harness.lookups.count == 1)
+        #expect(harness.lookups.first?["url"] as? String == pageURL)
+    }
+
+    @Test func aFailedLookupStillOffersToSave() throws {
+        let harness = try makeHarness()
+        harness.eval(#"__logins = { success: false, error: "keepassxc_not_reachable" };"#)
+
+        let queued = harness.queue("alice", from: topFrame)
+
+        #expect((queued["result"] as? [String: Any])?["isUpdate"] as? Bool == false)
+        #expect(harness.exceptions.isEmpty)
+    }
+
+    @Test(arguments: [
+        ["action": "queue-save", "login": "alice"],
+        ["action": "queue-save", "login": "alice", "password": ""],
+        ["action": "queue-save", "login": "alice", "password": 42],
+        ["action": "queue-save", "login": ["alice"], "password": "x"],
+    ] as [[String: any Sendable]])
+    func malformedCredentialsAreRefused(request: [String: any Sendable]) throws {
+        let harness = try makeHarness()
+
+        let reply = harness.send(request, from: topFrame)
+
+        #expect(reply["error"] as? String == "invalid_credentials")
+        #expect(harness.nativeMessages.isEmpty)
     }
 
     @Test func bannerQueryAfterTheTimeLimitIsEmpty() throws {
@@ -575,6 +653,39 @@ struct SaveBannerTests {
         #expect(message?["id"] as? Int == 3)
         #expect(harness.exceptions.isEmpty)
     }
+
+    // MARK: who may ask for what
+
+    @Test(arguments: ["status", "associate", "generate-password", "get-database-groups",
+                      "clear-clipboard-later", "get-version", "set-login", "made-up"])
+    func pagesOnlyGetWhatFillingAndTheBannerNeed(action: String) throws {
+        let harness = try makeHarness()
+
+        let reply = harness.send(["action": action], from: topFrame)
+
+        #expect(reply["error"] as? String == "forbidden_action")
+        #expect(harness.nativeMessages.isEmpty)
+    }
+
+    @Test(arguments: ["status", "associate", "generate-password", "get-database-groups",
+                      "clear-clipboard-later", "get-version", "get-logins"])
+    func thePopupMayUseItsActions(action: String) throws {
+        let harness = try makeHarness()
+
+        harness.send(["action": action], from: [:])
+
+        #expect(harness.nativeMessages.first?["action"] as? String == action)
+    }
+
+    @Test(arguments: ["queue-save", "confirm-pending-save", "set-login", "made-up"])
+    func thePopupCannotUsePageActions(action: String) throws {
+        let harness = try makeHarness()
+
+        let reply = harness.send(["action": action], from: [:])
+
+        #expect(reply["error"] as? String == "forbidden_action")
+        #expect(harness.nativeMessages.isEmpty)
+    }
 }
 
 // MARK: - popup.js: fill from the popup
@@ -601,6 +712,8 @@ var document = {
 };
 var __closed = false;
 var window = { close: function () { __closed = true; } };
+var __clipboard = null;
+var navigator = { clipboard: { writeText: function (text) { __clipboard = text; return Promise.resolve(); } } };
 var __tab = \(tab);
 var __sendFails = false;
 var __messages = [];
@@ -626,6 +739,8 @@ var browser = {
                 return Promise.resolve(__loginsResponse);
             case "get-database-groups":
                 return Promise.resolve({ success: true, result: { groups: [] } });
+            case "generate-password":
+                return Promise.resolve({ success: true, result: { password: "generated-pw" } });
             default:
                 return Promise.resolve({ success: true, result: {} });
             }
@@ -811,6 +926,57 @@ struct PopupAutofillSettingTests {
         #expect(try checkboxState(storage: "{ autofillOnLoad: true }") == true)
         #expect(try checkboxState(storage: "{ autofillOnLoad: false }") == false)
     }
+
+    @Test func fillOnClickIsOnUnlessTurnedOff() throws {
+        func state(_ storage: String) throws -> Bool? {
+            let harness = try ScriptHarness(
+                prelude: popupPrelude(loginsResponse: oneLogin, tab: defaultTab, storage: storage),
+                script: "popup.js"
+            )
+            return harness.json("__elements['fill-on-click'].checked") as? Bool
+        }
+        #expect(try state("{}") == true)
+        #expect(try state("{ fillOnClick: true }") == true)
+        #expect(try state("{ fillOnClick: false }") == false)
+    }
+}
+
+// MARK: - popup.js: clipboard and error texts
+
+@Suite("popup.js clipboard and errors")
+struct PopupClipboardAndErrorTests {
+
+    private func makeHarness() throws -> ScriptHarness {
+        try ScriptHarness(prelude: popupPrelude(loginsResponse: oneLogin, tab: defaultTab), script: "popup.js")
+    }
+
+    @Test func aGeneratedPasswordIsClearedFromTheClipboardLater() throws {
+        let harness = try makeHarness()
+
+        harness.eval("generatePassword();")
+
+        #expect(harness.json("__clipboard") as? String == "generated-pw")
+        let clears = harness.json("__api.filter(function (m) { return m.action === 'clear-clipboard-later'; })") as? [[String: Any]]
+        #expect(clears?.count == 1)
+        // the password itself must not go along
+        #expect(clears?.first?["value"] == nil)
+        #expect(harness.resultText == "password_copied")
+        #expect(harness.exceptions.isEmpty)
+    }
+
+    @Test(arguments: ["bridge_transport_failed: timeout", "keepassxc_not_reachable: socket_connection_failed: timeout"])
+    func timeoutsGetTheirOwnMessage(error: String) throws {
+        let harness = try makeHarness()
+
+        #expect(harness.json("friendlyError(\(literal(error)))") as? String == "error_timeout")
+    }
+
+    @Test func otherErrorsKeepTheirMessages() throws {
+        let harness = try makeHarness()
+
+        #expect(harness.json("friendlyError('keepassxc_not_reachable: socket_connection_failed: No such file')") as? String
+                == "error_keepassxc_not_reachable")
+    }
 }
 
 // MARK: - content.js: autofill on page load
@@ -853,7 +1019,8 @@ function MutationObserver() { this.observe = function () {}; }
 function Event(type) { this.type = type; }
 function __input(type) {
     return {
-        type: type, value: "", disabled: false, readOnly: false, form: null,
+        tagName: "INPUT", type: type, value: "", disabled: false, readOnly: false, form: null,
+        parentElement: null, opacity: "1",
         getBoundingClientRect: function () { return { width: 100, height: 20 }; },
         focus: function () {}, blur: function () {}, dispatchEvent: function () {},
         compareDocumentPosition: function () { return Node.DOCUMENT_POSITION_PRECEDING; },
@@ -862,10 +1029,28 @@ function __input(type) {
 var __username = __input("text");
 var __password = __input("password");
 var __totp = __input("text");
+var __submitListener = null;
+function HTMLFormElement() {}
+var __form = new HTMLFormElement();
+__form.querySelectorAll = function (selector) { return document.querySelectorAll(selector); };
+function __submitForm() { __submitListener({ target: __form }); }
+var __listeners = {};
+function __dispatch(type, event) { (__listeners[type] || []).forEach(function (l) { l(event); }); }
+// A real mouse click: trusted pointerdown with the primary button (then click).
+function __click(target, trusted, button) {
+    var event = { target: target, isTrusted: trusted !== false, button: button || 0 };
+    __dispatch("pointerdown", event);
+    __dispatch("click", event);
+}
+// element.click() from a page script: Safari reports it as trusted, but no pointerdown.
+function __scriptClick(target) { __dispatch("click", { target: target, isTrusted: true, button: 0 }); }
 var document = {
     documentElement: {},
     body: { append: function () {} },
-    addEventListener: function () {},
+    addEventListener: function (type, listener) {
+        if (type === "submit") __submitListener = listener;
+        (__listeners[type] = __listeners[type] || []).push(listener);
+    },
     querySelectorAll: function (selector) {
         if (selector.indexOf("one-time-code") >= 0) return \(totpField) ? [__totp] : [];
         if (selector.indexOf('type="password"') >= 0) return [__password];
@@ -875,7 +1060,9 @@ var document = {
 };
 var window = {
     location: { href: __url.href, protocol: __url.protocol, origin: __url.origin },
-    getComputedStyle: function () { return { visibility: "visible", display: "block" }; },
+    getComputedStyle: function (element) {
+        return { visibility: "visible", display: "block", opacity: element.opacity || "1" };
+    },
 };
 window.top = window;
 \(frame.setup)
@@ -922,11 +1109,17 @@ struct ContentAutofillTests {
         harness.json("__password.value") as? String
     }
 
+    // Where nothing gets filled, the page must not receive any passwords either.
+    private func lookupCount(_ harness: ScriptHarness) -> Int? {
+        (harness.json("__requests.filter(function (m) { return m.action === 'get-logins'; })") as? [Any])?.count
+    }
+
     @Test func fillsTheTopFrameOverHTTPSWhenTurnedOn() throws {
         let harness = try load()
 
         #expect(filledPassword(harness) == "secret")
         #expect(harness.json("__username.value") as? String == "alice")
+        #expect(lookupCount(harness) == 1)
         #expect(harness.exceptions.isEmpty)
     }
 
@@ -935,9 +1128,7 @@ struct ContentAutofillTests {
         let harness = try load(storage: storage)
 
         #expect(filledPassword(harness) == "")
-        // the save banner still needs the known entries
-        let lookups = harness.json("__requests.filter(function (m) { return m.action === 'get-logins'; })") as? [Any]
-        #expect(lookups?.count == 1)
+        #expect(lookupCount(harness) == 0)
         #expect(harness.exceptions.isEmpty)
     }
 
@@ -945,6 +1136,7 @@ struct ContentAutofillTests {
         let harness = try load(url: "http://example.com/login")
 
         #expect(filledPassword(harness) == "")
+        #expect(lookupCount(harness) == 0)
         #expect(harness.exceptions.isEmpty)
     }
 
@@ -965,6 +1157,7 @@ struct ContentAutofillTests {
         let harness = try load(frame: .iframe(ancestors: ancestors))
 
         #expect(filledPassword(harness) == "")
+        #expect(lookupCount(harness) == 0)
         #expect(harness.exceptions.isEmpty)
     }
 
@@ -987,6 +1180,23 @@ struct ContentAutofillTests {
         #expect(foreignFrame.json("__totp.value") as? String == "")
     }
 
+    // The background decides new/update itself; the page only hands over what was typed.
+    @Test func submitSendsOnlyLoginAndPassword() throws {
+        let harness = try load(storage: "{}")
+        harness.eval(#"__username.value = "alice"; __password.value = "typed"; __submitForm();"#)
+
+        let queued = harness.json("__requests.filter(function (m) { return m.action === 'queue-save'; })") as? [[String: Any]]
+
+        #expect(queued?.count == 1)
+        #expect(queued?.first?["login"] as? String == "alice")
+        #expect(queued?.first?["password"] as? String == "typed")
+        #expect(queued?.first?["uuid"] == nil)
+        #expect(queued?.first?["url"] == nil)
+        // and nothing was looked up for it on the page
+        #expect(lookupCount(harness) == 0)
+        #expect(harness.exceptions.isEmpty)
+    }
+
     // A click in the popup is the user's choice, so it still fills over HTTP.
     @Test func fillFromThePopupStillWorksOverHTTP() throws {
         let harness = try load(url: "http://example.com/login", storage: "{}")
@@ -998,5 +1208,178 @@ struct ContentAutofillTests {
 
         #expect(filledPassword(harness) == "secret")
         #expect(harness.exceptions.isEmpty)
+    }
+}
+
+// MARK: - content.js: fill on click into a login field
+
+@Suite("content.js fill on click")
+struct ContentFillOnClickTests {
+
+    // Default settings: on click yes, on load no.
+    private func load(
+        url: String = pageURL,
+        frame: Frame = .top,
+        storage: String = "{}",
+        totpField: Bool = false
+    ) throws -> ScriptHarness {
+        try ScriptHarness(
+            prelude: contentPrelude(url: url, frame: frame, storage: storage, totpField: totpField),
+            script: "content.js"
+        )
+    }
+
+    private func filledPassword(_ harness: ScriptHarness) -> String? {
+        harness.json("__password.value") as? String
+    }
+
+    private func lookupCount(_ harness: ScriptHarness) -> Int? {
+        (harness.json("__requests.filter(function (m) { return m.action === 'get-logins'; })") as? [Any])?.count
+    }
+
+    @Test(arguments: ["__password", "__username"])
+    func aRealClickIntoTheLoginFormFills(field: String) throws {
+        let harness = try load()
+        // nothing before the click
+        #expect(lookupCount(harness) == 0)
+
+        harness.eval("__click(\(field));")
+
+        #expect(filledPassword(harness) == "secret")
+        #expect(harness.json("__username.value") as? String == "alice")
+        #expect(lookupCount(harness) == 1)
+        #expect(harness.exceptions.isEmpty)
+    }
+
+    @Test func aClickFromAScriptFillsNothing() throws {
+        let harness = try load()
+
+        harness.eval("__click(__password, false);")
+
+        #expect(filledPassword(harness) == "")
+        #expect(lookupCount(harness) == 0)
+    }
+
+    // Found in the Safari test: element.click() arrives there as isTrusted.
+    @Test func elementClickFromAScriptFillsNothingEvenIfTrusted() throws {
+        let harness = try load()
+
+        harness.eval("__scriptClick(__password); __scriptClick(__username);")
+
+        #expect(filledPassword(harness) == "")
+        #expect(lookupCount(harness) == 0)
+    }
+
+    @Test func onlyThePrimaryButtonFills() throws {
+        let harness = try load()
+
+        harness.eval("__click(__password, true, 2);")
+
+        #expect(filledPassword(harness) == "")
+        #expect(lookupCount(harness) == 0)
+    }
+
+    @Test func clicksWhileWaitingShareOneLookup() throws {
+        let harness = try load()
+
+        harness.eval("__click(__password); __click(__username); __click(__password);")
+
+        #expect(filledPassword(harness) == "secret")
+        #expect(lookupCount(harness) == 1)
+    }
+
+    @Test func fillsNothingWhenTurnedOff() throws {
+        let harness = try load(storage: "{ fillOnClick: false }")
+
+        harness.eval("__click(__password);")
+
+        #expect(filledPassword(harness) == "")
+        #expect(lookupCount(harness) == 0)
+    }
+
+    @Test func fillsNothingOverPlainHTTP() throws {
+        let harness = try load(url: "http://example.com/login")
+
+        harness.eval("__click(__password);")
+
+        #expect(filledPassword(harness) == "")
+        #expect(lookupCount(harness) == 0)
+    }
+
+    @Test func fillsNothingInAFrameBelowAnotherOrigin() throws {
+        let foreign = try load(frame: .iframe(ancestors: ["https://evil.test"]))
+        let sameOrigin = try load(frame: .iframe(ancestors: ["https://example.com"]))
+
+        foreign.eval("__click(__password);")
+        sameOrigin.eval("__click(__password);")
+
+        #expect(filledPassword(foreign) == "")
+        #expect(lookupCount(foreign) == 0)
+        #expect(filledPassword(sameOrigin) == "secret")
+    }
+
+    // A transparent field laid over a button must not catch the click.
+    @Test(arguments: [
+        "__password.opacity = '0.1';",
+        "__password.parentElement = { opacity: '0.3', parentElement: null };",
+        "__password.parentElement = { opacity: '0.7', parentElement: { opacity: '0.6', parentElement: null } };",
+    ])
+    func fillsNothingIntoANearlyInvisibleField(setup: String) throws {
+        let harness = try load()
+
+        harness.eval(setup + " __click(__password);")
+
+        #expect(filledPassword(harness) == "")
+        #expect(lookupCount(harness) == 0)
+        #expect(harness.exceptions.isEmpty)
+    }
+
+    // Username clicked, but the password field it would fill is invisible.
+    @Test func fillsNothingWhenThePasswordFieldIsInvisible() throws {
+        let harness = try load()
+
+        harness.eval("__password.opacity = '0'; __click(__username);")
+
+        #expect(filledPassword(harness) == "")
+        #expect(lookupCount(harness) == 0)
+    }
+
+    @Test func leavesATypedPasswordAlone() throws {
+        let harness = try load()
+
+        harness.eval("__password.value = 'typed'; __click(__password);")
+
+        #expect(filledPassword(harness) == "typed")
+        #expect(lookupCount(harness) == 0)
+    }
+
+    @Test func fillsOnlyOnce() throws {
+        let harness = try load()
+
+        // user empties the field after the fill, a second click must not refill it
+        harness.eval("__click(__password);")
+        harness.eval("__password.value = ''; __click(__password);")
+
+        #expect(filledPassword(harness) == "")
+        #expect(lookupCount(harness) == 1)
+    }
+
+    @Test func clicksElsewhereDoNothing() throws {
+        let harness = try load()
+
+        harness.eval("__click({ tagName: 'DIV' }); __click(__input('text'));")
+
+        #expect(filledPassword(harness) == "")
+        #expect(lookupCount(harness) == 0)
+        #expect(harness.exceptions.isEmpty)
+    }
+
+    @Test func aClickIntoTheTotpFieldFillsTheCode() throws {
+        let harness = try load(totpField: true)
+
+        harness.eval("__click(__totp);")
+
+        #expect(harness.json("__totp.value") as? String == "123456")
+        #expect(filledPassword(harness) == "")
     }
 }

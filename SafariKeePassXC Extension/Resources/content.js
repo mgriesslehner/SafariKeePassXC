@@ -7,12 +7,20 @@
 // (autocomplete="one-time-code" etc.) are filled from the entry's `totp`.
 //
 // The manifest's all_frames:true runs this in every iframe incl. cross-origin.
-// The background looks up logins by the frame's own URL. Filling on page load (no
-// click) is off by default and, when turned on, only happens over HTTPS and only in
-// the top frame or frames of the same origin as all their ancestors: a foreign page
-// must not get a login filled into a frame it embeds, and on plain HTTP the network
-// could inject the form. Fill-on-demand from the popup is only applied in frames
-// matching the tab's origin.
+// The background looks up logins by the frame's own URL. There are three ways to fill:
+// - A real click into an empty login field (on by default). Scripts can't fake that
+//   click (trusted pointerdown), and fields that are (nearly) invisible are skipped, so a
+//   page can't trick a click on something else into filling a hidden form.
+// - On page load, without any click (off by default): any script on the page could
+//   add a hidden login form and read what gets filled in.
+// - From the popup, only in frames matching the tab's origin.
+// The first two only happen over HTTPS and only in the top frame or frames of the
+// same origin as all their ancestors: a foreign page must not get a login filled into
+// a frame it embeds, and on plain HTTP the network could inject the form.
+//
+// Logins are only fetched when they are about to be filled. Whether a submitted
+// login is new or an update is decided by the background, which asks KeePassXC
+// itself, so a page never receives passwords it isn't going to get filled in.
 
 (() => {
     "use strict";
@@ -20,14 +28,16 @@
     let requestId = 0;
     const filledFields = new WeakSet();
     let knownEntries = null;
-    let autofillOnLoad = false; // until the setting has been read
+    // Both stay off until the settings have been read.
+    let autofillOnLoad = false;
+    let fillOnClick = false;
     let lastHref = window.location.href;
 
     // -- Helpers --
 
-    // Filling without a click is only allowed over HTTPS and when no frame of another
-    // origin sits above this one.
-    function mayAutofillWithoutClick() {
+    // Filling without the popup (on load or on click) is only allowed over HTTPS and
+    // when no frame of another origin sits above this one.
+    function mayFillWithoutPopup() {
         if (window.location.protocol !== "https:") return false;
         if (window.top === window) return true;
 
@@ -55,6 +65,19 @@
         return style.visibility !== "hidden" && style.display !== "none";
     }
 
+    // For a click: the field must also be clearly visible, not a transparent field laid
+    // over something else. Opacity multiplies down the tree, so check every ancestor.
+    function isClearlyVisible(element) {
+        if (!isVisible(element)) return false;
+        let opacity = 1;
+        for (let node = element; node; node = node.parentElement) {
+            const value = parseFloat(window.getComputedStyle(node).opacity);
+            if (!Number.isNaN(value)) opacity *= value;
+            if (opacity < 0.5) return false;
+        }
+        return true;
+    }
+
     function setValue(input, value) {
         input.focus();
         input.value = value;
@@ -77,23 +100,29 @@
         return usernameField;
     }
 
-    async function fetchLogins() {
-        if (knownEntries !== null) return knownEntries;
-        try {
-            const response = await browser.runtime.sendMessage({
-                id: ++requestId,
-                action: "get-logins",
-                url: window.location.href,
-            });
-            if (!response?.success) {
-                console.debug("SafariKeePassXC: no credentials –", response?.error);
+    // Concurrent callers share one request instead of each asking KeePassXC.
+    let pendingLookup = null;
+
+    function fetchLogins() {
+        if (knownEntries !== null) return Promise.resolve(knownEntries);
+        if (pendingLookup) return pendingLookup;
+        pendingLookup = (async () => {
+            try {
+                const response = await browser.runtime.sendMessage({
+                    id: ++requestId,
+                    action: "get-logins",
+                    url: window.location.href,
+                });
+                if (!response?.success) return null;
+                knownEntries = response.result?.entries ?? [];
+                return knownEntries;
+            } catch {
                 return null;
+            } finally {
+                pendingLookup = null;
             }
-            knownEntries = response.result?.entries ?? [];
-            return knownEntries;
-        } catch {
-            return null;
-        }
+        })();
+        return pendingLookup;
     }
 
     // -- Credential autofill --
@@ -105,15 +134,12 @@
         return { usernameField, passwordField };
     }
 
-    async function attemptAutofill() {
-        const fields = findLoginFields();
-        if (!fields || filledFields.has(fields.passwordField)) return;
-        if (fields.passwordField.value) return;
-
-        // Looked up even when autofill is off: the save banner needs the known
-        // entries to tell a new login from an existing one.
+    // Fills the best match into empty login fields. `stillWanted` is checked again
+    // after the lookup, in case the setting was turned off meanwhile.
+    async function fillLogin(fields, stillWanted) {
         const entries = await fetchLogins();
-        if (!entries || !autofillOnLoad || !mayAutofillWithoutClick()) return;
+        if (!entries || !stillWanted()) return;
+        if (filledFields.has(fields.passwordField) || fields.passwordField.value) return;
 
         const entry = entries.find((candidate) => !candidate.expired) ?? entries[0];
         if (!entry) return;
@@ -123,7 +149,17 @@
         }
         setValue(fields.passwordField, entry.password);
         filledFields.add(fields.passwordField);
-        console.debug(`SafariKeePassXC: filled credentials for "${entry.name}"`);
+    }
+
+    async function attemptAutofill() {
+        // Checked before asking KeePassXC: where nothing may be filled, the page
+        // gets no passwords at all (and KeePassXC shows no access prompt).
+        if (!autofillOnLoad || !mayFillWithoutPopup()) return;
+        const fields = findLoginFields();
+        if (!fields || filledFields.has(fields.passwordField)) return;
+        if (fields.passwordField.value) return;
+
+        await fillLogin(fields, () => autofillOnLoad);
     }
 
     // -- TOTP autofill --
@@ -137,19 +173,49 @@
             .find(isVisible);
     }
 
-    async function attemptTotpFill() {
-        if (!autofillOnLoad || !mayAutofillWithoutClick()) return;
-        const field = findTotpField();
-        if (!field || filledFields.has(field) || field.value) return;
-
+    async function fillTotp(field, stillWanted) {
         const entries = await fetchLogins();
         const entry = (entries ?? []).find((candidate) => candidate.totp);
-        if (!entry || !autofillOnLoad) return;
+        if (!entry || !stillWanted()) return;
+        if (filledFields.has(field) || field.value) return;
 
         setValue(field, entry.totp);
         filledFields.add(field);
-        console.debug(`SafariKeePassXC: filled TOTP for "${entry.name}"`);
     }
+
+    async function attemptTotpFill() {
+        if (!autofillOnLoad || !mayFillWithoutPopup()) return;
+        const field = findTotpField();
+        if (!field || filledFields.has(field) || field.value) return;
+
+        await fillTotp(field, () => autofillOnLoad);
+    }
+
+    // -- Fill on click into a login field --
+
+    // Listens to pointerdown, not click: Safari reports element.click() from a page
+    // script as isTrusted, but that never fires pointerdown. A pointerdown a script
+    // creates itself is always untrusted. Only the primary button counts.
+    function handlePointerDown(event) {
+        if (!event.isTrusted || event.button !== 0 || !fillOnClick) return;
+        const target = event.target;
+        if (!target || target.tagName !== "INPUT" || target.value) return;
+        if (filledFields.has(target) || !mayFillWithoutPopup()) return;
+        if (!isClearlyVisible(target)) return;
+
+        const fields = findLoginFields();
+        if (fields && (target === fields.passwordField || target === fields.usernameField)) {
+            if (filledFields.has(fields.passwordField) || fields.passwordField.value) return;
+            if (!isClearlyVisible(fields.passwordField)) return;
+            fillLogin(fields, () => fillOnClick);
+            return;
+        }
+        if (target === findTotpField()) {
+            fillTotp(target, () => fillOnClick);
+        }
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown, true);
 
     // -- Save / update on submit --
 
@@ -164,20 +230,16 @@
         const login = usernameField?.value ?? "";
         const password = passwordField.value;
 
-        const entries = knownEntries ?? [];
-        if (entries.some((entry) => entry.login === login && entry.password === password)) return;
-
-        const existing = entries.find((entry) => entry.login === login);
-
+        // The background asks KeePassXC whether this is new, an update or already
+        // saved (then the result is null and no banner is shown).
         browser.runtime.sendMessage({
             id: ++requestId,
             action: "queue-save",
-            url: window.location.href,
             login,
             password,
-            uuid: existing?.uuid,
         }).then((response) => {
-            if (response?.success) showSaveBanner(login, Boolean(existing));
+            const pending = response?.success ? response.result : null;
+            if (pending) showSaveBanner(pending.login, pending.isUpdate);
         }).catch(() => {
             // Page is navigating away; the request already left the page.
         });
@@ -188,6 +250,15 @@
     // -- Save banner --
 
     let bannerHost = null;
+
+    // A timeout (or no answer at all) doesn't mean the save failed: KeePassXC may
+    // still have stored it. Say so instead of claiming an error.
+    function saveFailureText(error) {
+        if (!error || /timeout/i.test(error)) {
+            return browser.i18n.getMessage("save_banner_unclear");
+        }
+        return browser.i18n.getMessage("save_banner_failed", [error]);
+    }
 
     function removeBanner() {
         bannerHost?.remove();
@@ -255,9 +326,9 @@
             if (response?.success) {
                 removeBanner();
             } else {
-                text.textContent = response?.error ?? "Error";
+                text.textContent = saveFailureText(response?.error);
                 saveButton.disabled = true;
-                setTimeout(removeBanner, 5000);
+                setTimeout(removeBanner, 8000);
             }
         });
 
@@ -316,8 +387,6 @@
         return Promise.resolve({ success: true });
     });
 
-    console.debug("SafariKeePassXC: content script active on", window.location.href);
-
     function scan() {
         if (window.location.href !== lastHref) {
             lastHref = window.location.href;
@@ -327,27 +396,32 @@
         attemptTotpFill();
     }
 
-    // Autofill on page load is off unless it was turned on in the popup: any script
-    // on a page can add a hidden login form and read what gets filled in. If the
-    // setting can't be read, nothing is filled automatically. The scan still runs,
-    // the save banner needs the known entries either way.
-    async function readAutofillSetting() {
+    // Autofill on page load is off unless it was turned on in the popup, fill on click
+    // is on unless it was turned off. If the settings can't be read, nothing is filled
+    // without the popup.
+    async function readSettings() {
         try {
-            const stored = await browser.storage.local.get("autofillOnLoad");
+            const stored = await browser.storage.local.get(["autofillOnLoad", "fillOnClick"]);
             autofillOnLoad = stored.autofillOnLoad === true;
+            fillOnClick = stored.fillOnClick !== false;
         } catch {
-            // stays off
+            // both stay off
         }
     }
-    readAutofillSetting().then(scan);
+    readSettings().then(scan);
 
     // storage.onChanged may not exist in every context, so it is optional here.
     browser.storage?.onChanged?.addListener((changes, area) => {
-        if (area !== "local" || !changes.autofillOnLoad) return;
-        const wasOn = autofillOnLoad;
-        autofillOnLoad = changes.autofillOnLoad.newValue === true;
-        // Turned on while the page is open: nothing else would trigger a fill.
-        if (autofillOnLoad && !wasOn) scan();
+        if (area !== "local") return;
+        if (changes.fillOnClick) {
+            fillOnClick = changes.fillOnClick.newValue !== false;
+        }
+        if (changes.autofillOnLoad) {
+            const wasOn = autofillOnLoad;
+            autofillOnLoad = changes.autofillOnLoad.newValue === true;
+            // Turned on while the page is open: nothing else would trigger a fill.
+            if (autofillOnLoad && !wasOn) scan();
+        }
     });
 
     let debounce = null;

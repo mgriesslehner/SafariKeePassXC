@@ -15,6 +15,7 @@ const associateButton = document.getElementById("associate");
 const groupSection = document.getElementById("group-section");
 const groupSelect = document.getElementById("save-group");
 const autofillCheckbox = document.getElementById("autofill-on-load");
+const fillOnClickCheckbox = document.getElementById("fill-on-click");
 
 function api(message) {
     return browser.runtime.sendMessage({ id: ++requestId, ...message });
@@ -37,6 +38,9 @@ async function activeTab() {
 
 function friendlyError(error) {
     const text = (error ?? "").toLowerCase();
+    if (text.includes("timeout")) {
+        return t("error_timeout");
+    }
     if (text.includes("host_app_not_running")) {
         return t("error_host_app_not_running");
     }
@@ -54,6 +58,14 @@ function friendlyError(error) {
 
 function isNoLoginsFound(error) {
     return (error ?? "").toLowerCase().includes("keepassxc_error 15");
+}
+
+// The popup closes as soon as the user clicks into the page to paste, so it can't
+// clear the clipboard itself. The host app does it after 30 seconds, unless
+// something else was copied in the meantime. The value itself is not sent along.
+async function copySecret(value) {
+    await navigator.clipboard.writeText(value);
+    api({ action: "clear-clipboard-later" }).catch(() => {});
 }
 
 function showResult(text) {
@@ -178,16 +190,21 @@ async function saveGroupChoice() {
     }
 }
 
-// -- Autofill setting --
+// -- Autofill settings --
 
-async function loadAutofillSetting() {
-    const stored = await browser.storage.local.get("autofillOnLoad");
-    // Off unless turned on explicitly, matching content.js.
+async function loadAutofillSettings() {
+    const stored = await browser.storage.local.get(["autofillOnLoad", "fillOnClick"]);
+    // Same defaults as content.js: on load only when turned on, on click unless turned off.
     autofillCheckbox.checked = stored.autofillOnLoad === true;
+    fillOnClickCheckbox.checked = stored.fillOnClick !== false;
 }
 
 async function saveAutofillSetting() {
     await browser.storage.local.set({ autofillOnLoad: autofillCheckbox.checked });
+}
+
+async function saveFillOnClickSetting() {
+    await browser.storage.local.set({ fillOnClick: fillOnClickCheckbox.checked });
 }
 
 // -- Actions --
@@ -210,7 +227,7 @@ async function generatePassword() {
     }
     const password = response.result?.password ?? "";
     try {
-        await navigator.clipboard.writeText(password);
+        await copySecret(password);
         showResult(t("password_copied"));
     } catch {
         showResult(t("clipboard_failed"));
@@ -236,7 +253,7 @@ async function copyTotp() {
         return;
     }
     try {
-        await navigator.clipboard.writeText(entry.totp);
+        await copySecret(entry.totp);
         showResult(`${entry.name}: ${entry.totp}\n\n` + t("copied_to_clipboard"));
     } catch {
         showResult(`${entry.name}: ${entry.totp}`);
@@ -300,9 +317,10 @@ localizeDocument();
 associateButton.addEventListener("click", associate);
 groupSelect.addEventListener("change", saveGroupChoice);
 autofillCheckbox.addEventListener("change", saveAutofillSetting);
+fillOnClickCheckbox.addEventListener("change", saveFillOnClickSetting);
 document.getElementById("generate").addEventListener("click", generatePassword);
 document.getElementById("totp").addEventListener("click", copyTotp);
 
 loadVersion();
-loadAutofillSetting();
+loadAutofillSettings();
 init();

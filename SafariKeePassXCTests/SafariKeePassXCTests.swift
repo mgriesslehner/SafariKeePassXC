@@ -7,6 +7,7 @@ import Testing
 @testable import SafariKeePassXC
 import Foundation
 import Darwin
+import AppKit
 
 // MARK: - UnixSocketConnection
 
@@ -380,36 +381,84 @@ private let testAssociationService = "at.griesslehner.SafariKeePassXC.tests"
         BridgeToken.verify(data, service: testTokenService)
     }
 
-    @Test func generatedTokenVerifiesItself() {
+    // #require: if the Keychain is unreachable the tests must fail, not pass for nothing.
+
+    @Test func generatedTokenVerifiesItself() throws {
         defer { BridgeToken.delete(service: testTokenService) }
-        guard let token = generate() else { return }
+        let token = try #require(generate())
+        #expect(token.count == 32)
         #expect(verify(token))
     }
 
-    @Test func flippedFirstByteIsRejected() {
+    @Test func flippedFirstByteIsRejected() throws {
         defer { BridgeToken.delete(service: testTokenService) }
-        guard var token = generate() else { return }
+        var token = try #require(generate())
         token[0] ^= 0xFF
         #expect(!verify(token))
     }
 
-    @Test func flippedLastByteIsRejected() {
+    @Test func flippedLastByteIsRejected() throws {
         defer { BridgeToken.delete(service: testTokenService) }
-        guard var token = generate() else { return }
+        var token = try #require(generate())
         token[token.count - 1] ^= 0x01
         #expect(!verify(token))
     }
 
-    @Test func shorterDataIsRejected() {
+    @Test func shorterDataIsRejected() throws {
         defer { BridgeToken.delete(service: testTokenService) }
-        _ = generate()
+        try #require(generate() != nil)
         #expect(!verify(Data(repeating: 0, count: 16)))
     }
 
-    @Test func emptyDataIsRejected() {
+    @Test func emptyDataIsRejected() throws {
         defer { BridgeToken.delete(service: testTokenService) }
-        _ = generate()
+        try #require(generate() != nil)
         #expect(!verify(Data()))
+    }
+
+    @Test func nothingVerifiesOnceTheTokenIsGone() throws {
+        let token = try #require(generate())
+        BridgeToken.delete(service: testTokenService)
+        #expect(!verify(token))
+    }
+}
+
+// MARK: - ClipboardCleaner
+
+// A private pasteboard, so the tests never touch the user's clipboard.
+@MainActor
+@Suite("ClipboardCleaner") struct ClipboardCleanerTests {
+
+    private let delay: Duration = .milliseconds(100)
+
+    private func pasteboard(holding value: String) -> NSPasteboard {
+        let pasteboard = NSPasteboard.withUniqueName()
+        pasteboard.clearContents()
+        pasteboard.setString(value, forType: .string)
+        return pasteboard
+    }
+
+    @Test func clearsTheValueAfterTheDelay() async throws {
+        let board = pasteboard(holding: "secret")
+        defer { board.releaseGlobally() }
+
+        ClipboardCleaner.clearLater(pasteboard: board, after: delay)
+        #expect(board.string(forType: .string) == "secret")
+
+        try await Task.sleep(for: delay * 5)
+        #expect(board.string(forType: .string) == nil)
+    }
+
+    @Test func leavesSomethingCopiedLaterAlone() async throws {
+        let board = pasteboard(holding: "secret")
+        defer { board.releaseGlobally() }
+
+        ClipboardCleaner.clearLater(pasteboard: board, after: delay)
+        board.clearContents()
+        board.setString("copied by the user", forType: .string)
+
+        try await Task.sleep(for: delay * 5)
+        #expect(board.string(forType: .string) == "copied by the user")
     }
 }
 

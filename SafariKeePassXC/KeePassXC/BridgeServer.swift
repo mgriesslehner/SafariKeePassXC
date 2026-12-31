@@ -31,6 +31,9 @@ nonisolated enum BridgeSocket {
 actor BridgeServer {
 
     private static let maxMessageLength = 1024 * 1024
+    // The extension sends its token right after connecting, so this is plenty.
+    // Without it, a connection that never authenticates would stay open forever.
+    static let handshakeTimeout: Duration = .seconds(5)
 
     private var listener: NWListener?
 
@@ -83,6 +86,13 @@ actor BridgeServer {
         // requests are processed. This prevents other processes that can reach
         // the socket path from querying KeePassXC.
         do {
+            // Cancelling the connection makes the pending receive throw.
+            let watchdog = Task {
+                try await Task.sleep(for: handshakeTimeout)
+                os_log(.error, "BridgeServer: handshake timed out")
+                connection.cancel()
+            }
+            defer { watchdog.cancel() }
             let handshake = try await receiveMessage(on: connection)
             guard handshake["action"] as? String == "bridge-auth",
                   let tokenHex = handshake["token"] as? String,
@@ -240,6 +250,11 @@ enum BridgeRouter {
             case "generate-password":
                 let password = try await client.generatePassword()
                 return success(id: id, result: ["password": password])
+
+            case "clear-clipboard-later":
+                // No value needed: only the clipboard's change count is checked.
+                ClipboardCleaner.clearLater()
+                return success(id: id, result: [:])
 
             default:
                 return failure(id: id, error: "unknown_action: \(action)")

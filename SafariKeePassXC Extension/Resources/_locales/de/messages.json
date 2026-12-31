@@ -66,10 +66,10 @@
         }
     },
     "copied_to_clipboard": {
-        "message": "(in Zwischenablage kopiert)"
+        "message": "(in Zwischenablage kopiert, wird nach 30 Sekunden gelöscht)"
     },
     "password_copied": {
-        "message": "Passwort generiert und in die Zwischenablage kopiert."
+        "message": "Passwort generiert und in die Zwischenablage kopiert. Es wird nach 30 Sekunden gelöscht."
     },
     "clipboard_failed": {
         "message": "Zwischenablage nicht verfügbar. Das Passwort wurde nicht angezeigt."
@@ -107,7 +107,22 @@
     "save_group_default": {
         "message": "Standardgruppe (KeePassXC-Browser Passwords)"
     },
+    "fill_on_click_label": {
+        "message": "Login beim Klick ins Login-Feld ausfüllen (nur HTTPS)"
+    },
     "autofill_on_load_label": {
         "message": "Logins beim Laden einer Seite automatisch ausfüllen (nur HTTPS)"
+    },
+    "save_banner_unclear": {
+        "message": "KeePassXC hat nicht rechtzeitig geantwortet. Bitte in KeePassXC prüfen, ob der Login gespeichert wurde."
+    },
+    "save_banner_failed": {
+        "message": "Speichern fehlgeschlagen: $DETAILS$",
+        "placeholders": {
+            "details": { "content": "$1" }
+        }
+    },
+    "error_timeout": {
+        "message": "KeePassXC hat nicht rechtzeitig geantwortet. Wartet vielleicht ein KeePassXC-Dialog auf dich?"
     }
 }
