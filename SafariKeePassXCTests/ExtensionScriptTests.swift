@@ -581,7 +581,7 @@ struct SaveBannerTests {
 
 private let defaultTab = #"{ id: 5, url: "https://example.com/login" }"#
 
-private func popupPrelude(loginsResponse: String, tab: String) -> String {
+private func popupPrelude(loginsResponse: String, tab: String, storage: String = "{}") -> String {
     urlPolyfill + """
 
 var __elements = {};
@@ -631,7 +631,7 @@ var browser = {
             }
         },
     },
-    storage: { local: { get: function () { return Promise.resolve({}); }, set: function () { return Promise.resolve(); } } },
+    storage: { local: { get: function () { return Promise.resolve(\(storage)); }, set: function () { return Promise.resolve(); } } },
 };
 """
 }
@@ -787,5 +787,216 @@ struct PopupFillTests {
         // alice must be in there, otherwise the check proves nothing
         #expect(shown?.contains("alice") == true)
         #expect(shown?.contains("secret") == false)
+    }
+}
+
+// MARK: - popup.js: autofill setting
+
+@Suite("popup.js autofill setting")
+struct PopupAutofillSettingTests {
+
+    private func checkboxState(storage: String) throws -> Bool? {
+        let harness = try ScriptHarness(
+            prelude: popupPrelude(loginsResponse: oneLogin, tab: defaultTab, storage: storage),
+            script: "popup.js"
+        )
+        return harness.json("__elements['autofill-on-load'].checked") as? Bool
+    }
+
+    @Test func isOffWhenNeverSet() throws {
+        #expect(try checkboxState(storage: "{}") == false)
+    }
+
+    @Test func isOnOnlyWhenTurnedOn() throws {
+        #expect(try checkboxState(storage: "{ autofillOnLoad: true }") == true)
+        #expect(try checkboxState(storage: "{ autofillOnLoad: false }") == false)
+    }
+}
+
+// MARK: - content.js: autofill on page load
+
+// The frame the content script runs in, as far as content.js can see it.
+private enum Frame {
+    case top
+    // ancestorOrigins as WebKit reports them, closest parent first
+    case iframe(ancestors: [String])
+    // no ancestorOrigins; nil topOrigin means top is cross-origin (reading it throws)
+    case iframeWithoutAncestorOrigins(topOrigin: String?)
+
+    var setup: String {
+        switch self {
+        case .top:
+            return ""
+        case .iframe(let ancestors):
+            return "window.top = {}; window.location.ancestorOrigins = \(literal(ancestors));"
+        case .iframeWithoutAncestorOrigins(let topOrigin?):
+            return "window.top = { location: { origin: \(literal(topOrigin)) } };"
+        case .iframeWithoutAncestorOrigins(nil):
+            return #"window.top = { get location() { throw new Error("SecurityError"); } };"#
+        }
+    }
+}
+
+// Just enough DOM for content.js: one username, one password and optionally a TOTP field.
+private func contentPrelude(url: String, frame: Frame, storage: String, totpField: Bool) -> String {
+    urlPolyfill + """
+
+var __url = new URL(\(literal(url)));
+var __storage = \(storage);
+var __requests = [];
+var __messageListener = null;
+var Node = { DOCUMENT_POSITION_PRECEDING: 2 };
+this.console = { debug: function () {}, log: function () {} };
+function setTimeout() { return 0; }
+function clearTimeout() {}
+function MutationObserver() { this.observe = function () {}; }
+function Event(type) { this.type = type; }
+function __input(type) {
+    return {
+        type: type, value: "", disabled: false, readOnly: false, form: null,
+        getBoundingClientRect: function () { return { width: 100, height: 20 }; },
+        focus: function () {}, blur: function () {}, dispatchEvent: function () {},
+        compareDocumentPosition: function () { return Node.DOCUMENT_POSITION_PRECEDING; },
+    };
+}
+var __username = __input("text");
+var __password = __input("password");
+var __totp = __input("text");
+var document = {
+    documentElement: {},
+    body: { append: function () {} },
+    addEventListener: function () {},
+    querySelectorAll: function (selector) {
+        if (selector.indexOf("one-time-code") >= 0) return \(totpField) ? [__totp] : [];
+        if (selector.indexOf('type="password"') >= 0) return [__password];
+        if (selector.indexOf('type="text"') >= 0) return [__username];
+        return [];
+    },
+};
+var window = {
+    location: { href: __url.href, protocol: __url.protocol, origin: __url.origin },
+    getComputedStyle: function () { return { visibility: "visible", display: "block" }; },
+};
+window.top = window;
+\(frame.setup)
+var browser = {
+    i18n: { getMessage: function (key) { return key; } },
+    runtime: {
+        sendMessage: function (message) {
+            __requests.push(message);
+            if (message.action === "get-logins") {
+                return Promise.resolve({ success: true, result: { entries: [
+                    { name: "Example", login: "alice", password: "secret", totp: "123456" },
+                ] } });
+            }
+            return Promise.resolve({ success: true, result: null });
+        },
+        onMessage: { addListener: function (listener) { __messageListener = listener; } },
+    },
+    storage: {
+        local: { get: function () { return Promise.resolve(__storage); } },
+        onChanged: { addListener: function () {} },
+    },
+};
+"""
+}
+
+private let autofillOn = "{ autofillOnLoad: true }"
+
+@Suite("content.js autofill on page load")
+struct ContentAutofillTests {
+
+    private func load(
+        url: String = pageURL,
+        frame: Frame = .top,
+        storage: String = autofillOn,
+        totpField: Bool = false
+    ) throws -> ScriptHarness {
+        try ScriptHarness(
+            prelude: contentPrelude(url: url, frame: frame, storage: storage, totpField: totpField),
+            script: "content.js"
+        )
+    }
+
+    private func filledPassword(_ harness: ScriptHarness) -> String? {
+        harness.json("__password.value") as? String
+    }
+
+    @Test func fillsTheTopFrameOverHTTPSWhenTurnedOn() throws {
+        let harness = try load()
+
+        #expect(filledPassword(harness) == "secret")
+        #expect(harness.json("__username.value") as? String == "alice")
+        #expect(harness.exceptions.isEmpty)
+    }
+
+    @Test(arguments: ["{}", "{ autofillOnLoad: false }"])
+    func fillsNothingUnlessTurnedOn(storage: String) throws {
+        let harness = try load(storage: storage)
+
+        #expect(filledPassword(harness) == "")
+        // the save banner still needs the known entries
+        let lookups = harness.json("__requests.filter(function (m) { return m.action === 'get-logins'; })") as? [Any]
+        #expect(lookups?.count == 1)
+        #expect(harness.exceptions.isEmpty)
+    }
+
+    @Test func fillsNothingOverPlainHTTP() throws {
+        let harness = try load(url: "http://example.com/login")
+
+        #expect(filledPassword(harness) == "")
+        #expect(harness.exceptions.isEmpty)
+    }
+
+    @Test func fillsAFrameWhoseAncestorsAreAllTheSameOrigin() throws {
+        let harness = try load(frame: .iframe(ancestors: ["https://example.com", "https://example.com"]))
+
+        #expect(filledPassword(harness) == "secret")
+    }
+
+    @Test(arguments: [
+        ["https://evil.test"],
+        ["https://example.com", "https://evil.test"],
+        ["http://example.com"],
+        ["https://example.com:8443"],
+        ["null"],
+    ])
+    func fillsNothingInAFrameBelowAnotherOrigin(ancestors: [String]) throws {
+        let harness = try load(frame: .iframe(ancestors: ancestors))
+
+        #expect(filledPassword(harness) == "")
+        #expect(harness.exceptions.isEmpty)
+    }
+
+    @Test func withoutAncestorOriginsFillsOnlyBelowASameOriginTop() throws {
+        let sameOrigin = try load(frame: .iframeWithoutAncestorOrigins(topOrigin: "https://example.com"))
+        let crossOrigin = try load(frame: .iframeWithoutAncestorOrigins(topOrigin: nil))
+
+        #expect(filledPassword(sameOrigin) == "secret")
+        #expect(filledPassword(crossOrigin) == "")
+        #expect(crossOrigin.exceptions.isEmpty)
+    }
+
+    @Test func totpFollowsTheSameRules() throws {
+        let https = try load(totpField: true)
+        let http = try load(url: "http://example.com/login", totpField: true)
+        let foreignFrame = try load(frame: .iframe(ancestors: ["https://evil.test"]), totpField: true)
+
+        #expect(https.json("__totp.value") as? String == "123456")
+        #expect(http.json("__totp.value") as? String == "")
+        #expect(foreignFrame.json("__totp.value") as? String == "")
+    }
+
+    // A click in the popup is the user's choice, so it still fills over HTTP.
+    @Test func fillFromThePopupStillWorksOverHTTP() throws {
+        let harness = try load(url: "http://example.com/login", storage: "{}")
+
+        harness.eval("""
+            __messageListener({ action: "fill-credentials", url: "http://example.com/login",
+                                login: "alice", password: "secret" });
+            """)
+
+        #expect(filledPassword(harness) == "secret")
+        #expect(harness.exceptions.isEmpty)
     }
 }

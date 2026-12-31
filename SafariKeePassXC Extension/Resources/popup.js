@@ -182,7 +182,8 @@ async function saveGroupChoice() {
 
 async function loadAutofillSetting() {
     const stored = await browser.storage.local.get("autofillOnLoad");
-    autofillCheckbox.checked = stored.autofillOnLoad !== false;
+    // Off unless turned on explicitly, matching content.js.
+    autofillCheckbox.checked = stored.autofillOnLoad === true;
 }
 
 async function saveAutofillSetting() {

@@ -7,8 +7,12 @@
 // (autocomplete="one-time-code" etc.) are filled from the entry's `totp`.
 //
 // The manifest's all_frames:true runs this in every iframe incl. cross-origin.
-// Autofill there is safe: the background looks up logins by the frame's own URL.
-// Fill-on-demand from the popup is only applied in frames matching the tab's origin.
+// The background looks up logins by the frame's own URL. Filling on page load (no
+// click) is off by default and, when turned on, only happens over HTTPS and only in
+// the top frame or frames of the same origin as all their ancestors: a foreign page
+// must not get a login filled into a frame it embeds, and on plain HTTP the network
+// could inject the form. Fill-on-demand from the popup is only applied in frames
+// matching the tab's origin.
 
 (() => {
     "use strict";
@@ -20,6 +24,28 @@
     let lastHref = window.location.href;
 
     // -- Helpers --
+
+    // Filling without a click is only allowed over HTTPS and when no frame of another
+    // origin sits above this one.
+    function mayAutofillWithoutClick() {
+        if (window.location.protocol !== "https:") return false;
+        if (window.top === window) return true;
+
+        const origin = window.location.origin;
+        const ancestors = window.location.ancestorOrigins;
+        if (ancestors) {
+            for (let index = 0; index < ancestors.length; index += 1) {
+                if (ancestors[index] !== origin) return false;
+            }
+            return true;
+        }
+        // Without ancestorOrigins: reading a cross-origin top's location throws.
+        try {
+            return window.top.location.origin === origin;
+        } catch {
+            return false;
+        }
+    }
 
     function isVisible(element) {
         if (!element || element.disabled || element.readOnly) return false;
@@ -87,7 +113,7 @@
         // Looked up even when autofill is off: the save banner needs the known
         // entries to tell a new login from an existing one.
         const entries = await fetchLogins();
-        if (!entries || !autofillOnLoad) return;
+        if (!entries || !autofillOnLoad || !mayAutofillWithoutClick()) return;
 
         const entry = entries.find((candidate) => !candidate.expired) ?? entries[0];
         if (!entry) return;
@@ -112,7 +138,7 @@
     }
 
     async function attemptTotpFill() {
-        if (!autofillOnLoad) return;
+        if (!autofillOnLoad || !mayAutofillWithoutClick()) return;
         const field = findTotpField();
         if (!field || filledFields.has(field) || field.value) return;
 
@@ -301,13 +327,14 @@
         attemptTotpFill();
     }
 
-    // Autofill on page load is on unless it was turned off in the popup. If the
+    // Autofill on page load is off unless it was turned on in the popup: any script
+    // on a page can add a hidden login form and read what gets filled in. If the
     // setting can't be read, nothing is filled automatically. The scan still runs,
     // the save banner needs the known entries either way.
     async function readAutofillSetting() {
         try {
             const stored = await browser.storage.local.get("autofillOnLoad");
-            autofillOnLoad = stored.autofillOnLoad !== false;
+            autofillOnLoad = stored.autofillOnLoad === true;
         } catch {
             // stays off
         }
@@ -318,7 +345,7 @@
     browser.storage?.onChanged?.addListener((changes, area) => {
         if (area !== "local" || !changes.autofillOnLoad) return;
         const wasOn = autofillOnLoad;
-        autofillOnLoad = changes.autofillOnLoad.newValue !== false;
+        autofillOnLoad = changes.autofillOnLoad.newValue === true;
         // Turned on while the page is open: nothing else would trigger a fill.
         if (autofillOnLoad && !wasOn) scan();
     });

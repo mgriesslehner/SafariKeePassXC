@@ -108,6 +108,6 @@
         "message": "Standardgruppe (KeePassXC-Browser Passwords)"
     },
     "autofill_on_load_label": {
-        "message": "Logins beim Laden einer Seite automatisch ausfüllen"
+        "message": "Logins beim Laden einer Seite automatisch ausfüllen (nur HTTPS)"
     }
 }

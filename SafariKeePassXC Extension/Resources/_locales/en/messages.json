@@ -139,7 +139,7 @@
         "description": "Dropdown option for KeePassXC's default browser group."
     },
     "autofill_on_load_label": {
-        "message": "Fill logins automatically when a page loads",
-        "description": "Label of the checkbox that turns autofill on page load on or off."
+        "message": "Fill logins automatically when a page loads (HTTPS only)",
+        "description": "Label of the checkbox that turns autofill on page load on or off. Off by default; only applies to HTTPS pages."
     }
 }
