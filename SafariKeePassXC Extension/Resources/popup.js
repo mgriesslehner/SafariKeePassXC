@@ -88,13 +88,29 @@ function renderEntries(entries) {
     }
 }
 
+let entriesTab = null;
+
+function sameOrigin(a, b) {
+    try {
+        return new URL(a).origin === new URL(b).origin;
+    } catch {
+        return false;
+    }
+}
+
 async function fill(entry) {
     try {
         const tab = await activeTab();
+        // The page may have moved on while the popup was open. The entry belongs to the
+        // site it was loaded for, so never send it to a tab that is on another origin now.
+        if (!entriesTab || tab?.id !== entriesTab.id || !sameOrigin(tab.url, entriesTab.url)) {
+            showResult(t("fill_tab_changed"));
+            return;
+        }
         await browser.tabs.sendMessage(tab.id, {
             action: "fill-credentials",
-            // The entry belongs to the tab's URL; frames of any other origin must not receive it.
-            url: tab.url,
+            // Frames of any other origin than this URL must not receive the entry.
+            url: entriesTab.url,
             login: entry.login,
             password: entry.password,
         });
@@ -117,6 +133,7 @@ async function loadEntries() {
         }
         return;
     }
+    entriesTab = { id: tab.id, url: tab.url };
     renderEntries(response.result?.entries ?? []);
 }
 

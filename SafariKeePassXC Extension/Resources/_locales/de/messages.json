@@ -47,6 +47,9 @@
     "fill_no_form": {
         "message": "Kein Login-Formular auf dieser Seite gefunden."
     },
+    "fill_tab_changed": {
+        "message": "Die Seite hat sich geändert, während das Popup offen war. Schließe es und öffne es erneut."
+    },
     "status_associating": {
         "message": "Verbinde… (bitte Dialog in KeePassXC bestätigen)"
     },

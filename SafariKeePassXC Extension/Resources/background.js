@@ -14,8 +14,9 @@ const NATIVE_APP_ID = "at.griesslehner.SafariKeePassXC";
 
 const pendingSaves = new Map();
 const PENDING_SAVE_TTL = 60 * 1000;
+const CONFIRM_GRACE = 15 * 1000;
 
-function pendingSaveFor(tabId, url) {
+function pendingSaveFor(tabId, url, ttl = PENDING_SAVE_TTL) {
     const pending = pendingSaves.get(tabId);
     if (!pending) return null;
 
@@ -25,11 +26,20 @@ function pendingSaveFor(tabId, url) {
     } catch {
         // Leave sameHost false for unparsable URLs.
     }
-    if (!sameHost || Date.now() - pending.queuedAt > PENDING_SAVE_TTL) {
+    if (!sameHost || Date.now() - pending.queuedAt > ttl) {
         pendingSaves.delete(tabId);
         return null;
     }
     return pending;
+}
+
+function isFromTabSite(sender) {
+    if (sender.frameId === 0) return true;
+    try {
+        return new URL(sender.url).hostname === new URL(sender.tab.url).hostname;
+    } catch {
+        return false;
+    }
 }
 
 browser.runtime.onMessage.addListener((request, sender) => {
@@ -40,6 +50,9 @@ browser.runtime.onMessage.addListener((request, sender) => {
         case "queue-save": {
             if (tabId === undefined) {
                 return Promise.resolve({ success: false, error: "no_tab" });
+            }
+            if (!isFromTabSite(sender)) {
+                return Promise.resolve({ success: false, error: "foreign_frame" });
             }
             pendingSaves.set(tabId, {
                 url: sender.url ?? message.url,
@@ -64,8 +77,11 @@ browser.runtime.onMessage.addListener((request, sender) => {
             });
         }
 
+        // The banner lives in the top frame, so sender.url is the page the user is looking at.
         case "confirm-pending-save": {
-            const pending = tabId === undefined ? null : pendingSaves.get(tabId);
+            const pending = tabId === undefined
+                ? null
+                : pendingSaveFor(tabId, sender.url ?? "", PENDING_SAVE_TTL + CONFIRM_GRACE);
             if (!pending) {
                 return Promise.resolve({ success: false, error: "nothing_pending" });
             }

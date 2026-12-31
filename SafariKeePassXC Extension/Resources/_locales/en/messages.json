@@ -62,6 +62,10 @@
         "message": "No login form found on this page.",
         "description": "Shown when filling failed because no form was found."
     },
+    "fill_tab_changed": {
+        "message": "The page changed while the popup was open. Close it and open it again.",
+        "description": "Shown when the tab moved to another site after the logins were loaded, so nothing was filled."
+    },
     "status_associating": {
         "message": "Connecting… (please confirm the dialog in KeePassXC)",
         "description": "Shown while association is in progress."
