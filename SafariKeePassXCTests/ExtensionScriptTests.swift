@@ -435,6 +435,64 @@ struct SaveBannerTests {
         #expect(harness.nativeMessages.isEmpty)
     }
 
+    @Test func queueWithoutASenderURLFails() throws {
+        let harness = try makeHarness()
+
+        let reply = harness.send(
+            ["action": "queue-save", "login": "mallory", "password": "x", "url": "https://evil.test/"],
+            from: sender(url: nil, tabURL: pageURL)
+        )
+
+        #expect(reply["error"] as? String == "no_sender_url")
+        // nothing was queued, so there is nothing to confirm
+        #expect(harness.confirm(from: topFrame)["error"] as? String == "nothing_pending")
+        #expect(harness.nativeMessages.isEmpty)
+    }
+
+    @Test func getLoginsFromAPageWithoutSenderURLIsRefused() throws {
+        let harness = try makeHarness()
+
+        let reply = harness.send(
+            ["action": "get-logins", "url": "https://evil.test/"],
+            from: sender(url: nil, tabURL: pageURL)
+        )
+
+        #expect(reply["error"] as? String == "no_sender_url")
+        #expect(harness.nativeMessages.isEmpty)
+    }
+
+    // only the top frame owns the banner, other frames cant touch the pending save
+    @Test(arguments: [pageURL, "https://evil.test/frame"])
+    func otherFramesCannotTouchThePendingSave(frameURL: String) throws {
+        let harness = try makeHarness()
+        harness.queue("alice", from: topFrame)
+        let frame = iframe(frameURL)
+
+        let query = harness.send(["action": "get-pending-save"], from: frame)
+        let confirmed = harness.confirm(from: frame)
+        harness.send(["action": "dismiss-pending-save"], from: frame)
+
+        #expect(query["result"] is NSNull)
+        #expect(confirmed["error"] as? String == "not_top_frame")
+        #expect(harness.nativeMessages.isEmpty)
+        // still there for the top frame
+        harness.confirm(from: topFrame)
+        #expect(harness.nativeMessages.first?["login"] as? String == "alice")
+        #expect(harness.exceptions.isEmpty)
+    }
+
+    @Test func aSenderWithoutFrameIdStillCountsAsTheTopFrame() throws {
+        let harness = try makeHarness()
+        let noFrameId = sender(url: pageURL, tabURL: pageURL, frameId: nil)
+        harness.queue("alice", from: noFrameId)
+
+        let query = harness.send(["action": "get-pending-save"], from: noFrameId)
+        let confirmed = harness.confirm(from: noFrameId)
+
+        #expect((query["result"] as? [String: Any])?["login"] as? String == "alice")
+        #expect(confirmed["success"] as? Bool == true)
+    }
+
     // MARK: get-pending-save
 
     @Test func bannerNeverLearnsThePassword() throws {

@@ -44,6 +44,11 @@ function isFromTabSite(sender) {
     }
 }
 
+// The banner only exists in the top frame. A missing frameId counts as top, like before.
+function isTopFrame(sender) {
+    return sender.frameId === undefined || sender.frameId === 0;
+}
+
 browser.runtime.onMessage.addListener((request, sender) => {
     const message = { ...request };
     const tabId = sender.tab?.id;
@@ -53,11 +58,15 @@ browser.runtime.onMessage.addListener((request, sender) => {
             if (tabId === undefined) {
                 return Promise.resolve({ success: false, error: "no_tab" });
             }
+            // Never trust a url from the message, only the one the browser reports.
+            if (!sender.url) {
+                return Promise.resolve({ success: false, error: "no_sender_url" });
+            }
             if (!isFromTabSite(sender)) {
                 return Promise.resolve({ success: false, error: "foreign_frame" });
             }
             pendingSaves.set(tabId, {
-                url: sender.url ?? message.url,
+                url: sender.url,
                 login: message.login,
                 password: message.password,
                 uuid: message.uuid,
@@ -68,9 +77,10 @@ browser.runtime.onMessage.addListener((request, sender) => {
 
         // The banner only ever learns the login name, never the password.
         case "get-pending-save": {
-            const pending = tabId === undefined
+            // Other frames get nothing and must not be able to drop the pending save.
+            const pending = tabId === undefined || !isTopFrame(sender)
                 ? null
-                : pendingSaveFor(tabId, sender.url ?? message.url ?? "");
+                : pendingSaveFor(tabId, sender.url ?? "");
             return Promise.resolve({
                 success: true,
                 result: pending
@@ -81,6 +91,9 @@ browser.runtime.onMessage.addListener((request, sender) => {
 
         // The banner lives in the top frame, so sender.url is the page the user is looking at.
         case "confirm-pending-save": {
+            if (!isTopFrame(sender)) {
+                return Promise.resolve({ success: false, error: "not_top_frame" });
+            }
             const pending = tabId === undefined
                 ? null
                 : pendingSaveFor(tabId, sender.url ?? "", PENDING_SAVE_TTL + CONFIRM_GRACE);
@@ -101,7 +114,7 @@ browser.runtime.onMessage.addListener((request, sender) => {
         }
 
         case "dismiss-pending-save": {
-            if (tabId !== undefined) pendingSaves.delete(tabId);
+            if (tabId !== undefined && isTopFrame(sender)) pendingSaves.delete(tabId);
             return Promise.resolve({ success: true, result: {} });
         }
     }
@@ -116,7 +129,11 @@ browser.runtime.onMessage.addListener((request, sender) => {
     }
 
     const urlBoundActions = ["get-logins"];
-    if (urlBoundActions.includes(message.action) && sender.tab && sender.url) {
+    if (urlBoundActions.includes(message.action) && sender.tab) {
+        // From a page: only the url the browser reports counts. No fallback to the message.
+        if (!sender.url) {
+            return Promise.resolve({ success: false, error: "no_sender_url" });
+        }
         message.url = sender.url;
     }
 
