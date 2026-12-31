@@ -267,13 +267,23 @@ struct SaveBannerTests {
         #expect(harness.exceptions.isEmpty)
     }
 
-    // current behaviour: only the hostname is compared, scheme and port are not
-    @Test func iframeOnAnotherSchemeOrPortOfTheSameHostIsAllowed() throws {
+    // same host is not enough, scheme and port have to match too
+    @Test(arguments: ["http://example.com/", "https://example.com:8443/"])
+    func iframeOnAnotherSchemeOrPortOfTheSameHostIsRejected(url: String) throws {
         let harness = try makeHarness()
 
-        #expect(harness.queue("a", from: iframe("http://example.com/"))["success"] as? Bool == true)
-        #expect(harness.queue("b", from: iframe("https://example.com:8443/"))["success"] as? Bool == true)
+        let reply = harness.queue("mallory", from: iframe(url))
+
+        #expect(reply["error"] as? String == "foreign_frame")
         #expect(harness.exceptions.isEmpty)
+    }
+
+    @Test func iframeWithTheDefaultPortWrittenOutIsTheSameOrigin() throws {
+        let harness = try makeHarness()
+
+        let reply = harness.queue("alice", from: iframe("https://example.com:443/embedded"))
+
+        #expect(reply["success"] as? Bool == true)
     }
 
     @Test func frameWithoutFrameIdIsTreatedLikeAnIframe() throws {

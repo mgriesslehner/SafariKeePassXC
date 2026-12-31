@@ -36,7 +36,9 @@ function pendingSaveFor(tabId, url, ttl = PENDING_SAVE_TTL) {
 function isFromTabSite(sender) {
     if (sender.frameId === 0) return true;
     try {
-        return new URL(sender.url).hostname === new URL(sender.tab.url).hostname;
+        // Same origin, not just same host: scheme and port count.
+        const frameOrigin = new URL(sender.url).origin;
+        return frameOrigin !== "null" && frameOrigin === new URL(sender.tab.url).origin;
     } catch {
         return false;
     }
