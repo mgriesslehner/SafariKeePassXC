@@ -16,21 +16,23 @@ import os.log
 
 nonisolated enum BridgeToken {
 
-    private static let service = "at.griesslehner.SafariKeePassXC.bridge-token"
+    // Must match the service the extension reads (its own BridgeToken.swift).
+    // Tests pass their own service so they never replace the live token.
+    static let defaultService = "at.griesslehner.SafariKeePassXC.bridge-token"
     private static let account = "token"
 
     // Generates a fresh 32-byte random token, writes it to the shared Keychain
     // group, and returns it. Call once in BridgeServer.start() before accepting
     // connections.
     @discardableResult
-    static func generate() -> Data? {
+    static func generate(service: String = defaultService) -> Data? {
         var bytes = [UInt8](repeating: 0, count: 32)
         guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else {
             os_log(.error, "BridgeToken: SecRandomCopyBytes failed")
             return nil
         }
         let token = Data(bytes)
-        deleteExisting()
+        delete(service: service)
 
         var attributes: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -53,7 +55,7 @@ nonisolated enum BridgeToken {
     }
 
     // Reads the current token from the Keychain.
-    static func load() -> Data? {
+    static func load(service: String = defaultService) -> Data? {
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -72,14 +74,14 @@ nonisolated enum BridgeToken {
     }
 
     // Constant-time comparison to guard against timing side-channels.
-    static func verify(_ incoming: Data) -> Bool {
-        guard let expected = load(), incoming.count == expected.count else { return false }
+    static func verify(_ incoming: Data, service: String = defaultService) -> Bool {
+        guard let expected = load(service: service), incoming.count == expected.count else { return false }
         var diff: UInt8 = 0
         for (a, b) in zip(incoming, expected) { diff |= a ^ b }
         return diff == 0
     }
 
-    private static func deleteExisting() {
+    static func delete(service: String = defaultService) {
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,

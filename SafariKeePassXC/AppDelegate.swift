@@ -15,9 +15,20 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private weak var mainWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // As the unit tests' host the app must not start the bridge: that would
+        // replace the token and the socket of a copy that is running for real.
+        guard !Self.isTestHost else { return }
         Task {
             await bridgeServer.start()
         }
+    }
+
+    // True when Xcode launched the app only to host the unit tests.
+    static var isTestHost: Bool {
+        let environment = ProcessInfo.processInfo.environment
+        return environment["XCTestConfigurationFilePath"] != nil
+            || environment["XCTestBundlePath"] != nil
+            || environment["XCTestSessionIdentifier"] != nil
     }
 
     // MARK: - Menu bar mode

@@ -16,8 +16,16 @@ nonisolated struct Association: Codable, Sendable {
 
 nonisolated struct AssociationStore {
 
-    private static let service = "at.griesslehner.SafariKeePassXC"
+    static let defaultService = "at.griesslehner.SafariKeePassXC"
     private static let account = "keepassxc-association"
+
+    // Keychain service of the item. The app always uses the default; tests pass
+    // their own so they never touch the real association.
+    private let service: String
+
+    init(service: String = AssociationStore.defaultService) {
+        self.service = service
+    }
 
     func load() -> Association? {
         if let association = read(dataProtection: true) {
@@ -32,7 +40,7 @@ nonisolated struct AssociationStore {
     private func read(dataProtection: Bool) -> Association? {
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: Self.service,
+            kSecAttrService as String: service,
             kSecAttrAccount as String: Self.account,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne,
@@ -52,7 +60,7 @@ nonisolated struct AssociationStore {
     private func deleteLegacy() {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: Self.service,
+            kSecAttrService as String: service,
             kSecAttrAccount as String: Self.account,
         ]
         SecItemDelete(query as CFDictionary)
@@ -63,7 +71,7 @@ nonisolated struct AssociationStore {
         deleteDataProtectionItem()
         let attributes: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: Self.service,
+            kSecAttrService as String: service,
             kSecAttrAccount as String: Self.account,
             kSecValueData as String: data,
             kSecUseDataProtectionKeychain as String: true,
@@ -84,7 +92,7 @@ nonisolated struct AssociationStore {
     private func deleteDataProtectionItem() {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: Self.service,
+            kSecAttrService as String: service,
             kSecAttrAccount as String: Self.account,
             kSecUseDataProtectionKeychain as String: true,
         ]

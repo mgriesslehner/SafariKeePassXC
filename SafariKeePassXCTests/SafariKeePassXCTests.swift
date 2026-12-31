@@ -352,33 +352,64 @@ private struct EchoListener {
 
 // MARK: - BridgeToken.verify
 
-@Suite("BridgeToken.verify") struct BridgeTokenVerifyTests {
+// Own Keychain services, so the tests never replace the live bridge token or
+// delete the real KeePassXC association of the app on this Mac.
+private let testTokenService = "at.griesslehner.SafariKeePassXC.bridge-token.tests"
+private let testAssociationService = "at.griesslehner.SafariKeePassXC.tests"
+
+@Suite("Test isolation") struct TestIsolationTests {
+
+    // Otherwise the test host would start the bridge and take over the socket.
+    @Test func appKnowsItIsOnlyTheTestHost() {
+        #expect(AppDelegate.isTestHost)
+    }
+
+    @Test func testsUseTheirOwnKeychainServices() {
+        #expect(testTokenService != BridgeToken.defaultService)
+        #expect(testAssociationService != AssociationStore.defaultService)
+    }
+}
+
+@Suite("BridgeToken.verify", .serialized) struct BridgeTokenVerifyTests {
+
+    private func generate() -> Data? {
+        BridgeToken.generate(service: testTokenService)
+    }
+
+    private func verify(_ data: Data) -> Bool {
+        BridgeToken.verify(data, service: testTokenService)
+    }
 
     @Test func generatedTokenVerifiesItself() {
-        guard let token = BridgeToken.generate() else { return }
-        #expect(BridgeToken.verify(token))
+        defer { BridgeToken.delete(service: testTokenService) }
+        guard let token = generate() else { return }
+        #expect(verify(token))
     }
 
     @Test func flippedFirstByteIsRejected() {
-        guard var token = BridgeToken.generate() else { return }
+        defer { BridgeToken.delete(service: testTokenService) }
+        guard var token = generate() else { return }
         token[0] ^= 0xFF
-        #expect(!BridgeToken.verify(token))
+        #expect(!verify(token))
     }
 
     @Test func flippedLastByteIsRejected() {
-        guard var token = BridgeToken.generate() else { return }
+        defer { BridgeToken.delete(service: testTokenService) }
+        guard var token = generate() else { return }
         token[token.count - 1] ^= 0x01
-        #expect(!BridgeToken.verify(token))
+        #expect(!verify(token))
     }
 
     @Test func shorterDataIsRejected() {
-        _ = BridgeToken.generate()
-        #expect(!BridgeToken.verify(Data(repeating: 0, count: 16)))
+        defer { BridgeToken.delete(service: testTokenService) }
+        _ = generate()
+        #expect(!verify(Data(repeating: 0, count: 16)))
     }
 
     @Test func emptyDataIsRejected() {
-        _ = BridgeToken.generate()
-        #expect(!BridgeToken.verify(Data()))
+        defer { BridgeToken.delete(service: testTokenService) }
+        _ = generate()
+        #expect(!verify(Data()))
     }
 }
 
@@ -387,7 +418,7 @@ private struct EchoListener {
 @Suite("AssociationStore", .serialized) struct AssociationStoreTests {
 
     @Test func saveAndLoad() throws {
-        let store = AssociationStore()
+        let store = AssociationStore(service: testAssociationService)
         store.clear()
         defer { store.clear() }
 
@@ -400,14 +431,14 @@ private struct EchoListener {
     }
 
     @Test func loadReturnsNilWhenEmpty() {
-        let store = AssociationStore()
+        let store = AssociationStore(service: testAssociationService)
         store.clear()
         defer { store.clear() }
         #expect(store.load() == nil)
     }
 
     @Test func clearRemovesStoredItem() throws {
-        let store = AssociationStore()
+        let store = AssociationStore(service: testAssociationService)
         store.clear()
         defer { store.clear() }
 
@@ -417,7 +448,7 @@ private struct EchoListener {
     }
 
     @Test func saveOverwritesPreviousEntry() throws {
-        let store = AssociationStore()
+        let store = AssociationStore(service: testAssociationService)
         store.clear()
         defer { store.clear() }
 
