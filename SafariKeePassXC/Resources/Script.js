@@ -15,6 +15,10 @@ const translations = {
         setup_step_enable: "Turn on the extension in <em>Safari&nbsp;→ Settings&nbsp;→ Extensions</em> and allow website access.",
         setup_step_connect: "Click the extension icon in Safari and choose <em>“Connect to KeePassXC”</em>. Confirm and name the connection in KeePassXC.",
         setup_note: "Important: This app is the bridge between Safari and KeePassXC - it must stay open for the extension to work. The window may be closed.",
+        bridge_starting: "Starting the bridge to the extension …",
+        bridge_listening: "✓ The bridge to the extension is running.",
+        bridge_waiting: "Waiting for the Safari extension: turn it on in Safari and click its icon once. This app connects automatically.",
+        bridge_failed: "The bridge to the extension could not be started. The app keeps trying; if this stays, quit and reopen it.",
     },
     de: {
         state_unknown: "Die Safari-Erweiterung kann in den Safari-Einstellungen aktiviert werden.",
@@ -27,6 +31,10 @@ const translations = {
         setup_step_enable: "Die Erweiterung in <em>Safari&nbsp;→ Einstellungen&nbsp;→ Erweiterungen</em> aktivieren und den Website-Zugriff erlauben.",
         setup_step_connect: "In Safari das Erweiterungs-Symbol anklicken und <em>„Mit KeePassXC verbinden“</em> wählen. Die Verbindung in KeePassXC bestätigen und benennen.",
         setup_note: "Wichtig: Diese App ist die Brücke zwischen Safari und KeePassXC - sie muss geöffnet bleiben, damit die Erweiterung funktioniert. Das Fenster darf geschlossen werden.",
+        bridge_starting: "Die Verbindung zur Erweiterung wird gestartet …",
+        bridge_listening: "✓ Die Verbindung zur Erweiterung läuft.",
+        bridge_waiting: "Warte auf die Safari-Erweiterung: in Safari aktivieren und einmal auf ihr Symbol klicken. Die App verbindet sich dann automatisch.",
+        bridge_failed: "Die Verbindung zur Erweiterung konnte nicht gestartet werden. Die App versucht es weiter; bleibt das so, die App beenden und neu öffnen.",
     },
 };
 
@@ -51,6 +59,16 @@ function show(enabled, useSettingsInsteadOfPreferences) {
         document.body.classList.remove(`state-on`);
         document.body.classList.remove(`state-off`);
     }
+}
+
+// Called by ViewController with "starting", "listening", "waiting" or "failed".
+function showBridge(state) {
+    const element = document.querySelector("p.bridge");
+    const key = `bridge_${state}`;
+    if (!(key in translations.en)) return;
+    element.textContent = t(key);
+    element.className = `bridge bridge-${state}`;
+    element.hidden = false;
 }
 
 function openPreferences() {

@@ -10,7 +10,8 @@ import Cocoa
 @main
 class AppDelegate: NSObject, NSApplicationDelegate {
 
-    private let bridgeServer = BridgeServer()
+    // The window shows its state, see ViewController.
+    let bridgeServer = BridgeServer()
     private var statusItem: NSStatusItem?
     private weak var mainWindow: NSWindow?
 

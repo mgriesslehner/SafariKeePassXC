@@ -25,9 +25,13 @@ Safari Extension (sandboxed)  <--Unix socket-->  Host App (BridgeServer)  <--Uni
   container. Every connection must first present a random token from the Keychain; the
   messages on this link are *not* encrypted a second time. They never leave your Mac.
 - Nothing is sent over the network.
+- **Filling logins:** by default a login is only filled when you click into an empty login
+  field or pick an entry in the popup. Filling when a page loads is an option, off by
+  default. Without the popup, logins are only filled on HTTPS pages.
 - **Clipboard:** generated passwords and TOTP codes you copy from the popup are placed on
-  the system clipboard and stay there until something else is copied. Clipboard managers
-  or Universal Clipboard (Handoff) may keep or sync them.
+  the system clipboard and cleared after 30 seconds, unless something else was copied in
+  the meantime. Until then, clipboard managers or Universal Clipboard (Handoff) may keep
+  or sync them.
 
 ## Requirements
 

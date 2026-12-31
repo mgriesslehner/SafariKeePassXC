@@ -13,6 +13,21 @@ import os.log
 
 class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
 
+    // Everything background.js sends to the native side (get-version is answered
+    // here). A second line of defence behind background.js's own allowlists:
+    // nothing else is forwarded to the host app. set-login has to stay, the save
+    // banner needs it; which caller may use it is checked in background.js.
+    // ExtensionScriptTests checks this list against background.js.
+    static let forwardedActions: Set<String> = [
+        "status",
+        "associate",
+        "get-logins",
+        "set-login",
+        "get-database-groups",
+        "generate-password",
+        "clear-clipboard-later",
+    ]
+
     func beginRequest(with context: NSExtensionContext) {
         let item = context.inputItems.first as? NSExtensionItem
 
@@ -42,7 +57,15 @@ class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
             return
         }
 
-        os_log(.default, "Forwarding action to host app: %{public}@", (request["action"] as? String) ?? "?")
+        guard let action = request["action"] as? String, Self.forwardedActions.contains(action) else {
+            os_log(.error, "Refusing action: %{public}@", (request["action"] as? String) ?? "?")
+            var failure: [String: Any] = ["success": false, "error": "forbidden_action"]
+            if let id = request["id"] as? Int { failure["id"] = id }
+            complete(context, with: failure)
+            return
+        }
+
+        os_log(.default, "Forwarding action to host app: %{public}@", action)
 
         Task {
             do {

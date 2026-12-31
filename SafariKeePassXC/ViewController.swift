@@ -15,6 +15,12 @@ class ViewController: NSViewController, WKNavigationDelegate, WKScriptMessageHan
 
     @IBOutlet var webView: WKWebView!
 
+    private var bridgeStateTask: Task<Void, Never>?
+
+    deinit {
+        bridgeStateTask?.cancel()
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
 
@@ -23,7 +29,36 @@ class ViewController: NSViewController, WKNavigationDelegate, WKScriptMessageHan
         self.webView.loadFileURL(Bundle.main.url(forResource: "Main", withExtension: "html")!, allowingReadAccessTo: Bundle.main.resourceURL!)
     }
 
+    // Shows whether the bridge runs, waits for the extension or failed. The state can
+    // change while the window is open (user turns the extension on), so poll it.
+    private func watchBridgeState() {
+        guard bridgeStateTask == nil,
+              let server = (NSApp.delegate as? AppDelegate)?.bridgeServer else { return }
+        bridgeStateTask = Task { [weak self] in
+            var shown: BridgeServer.State?
+            while !Task.isCancelled {
+                let state = await server.state
+                if state != shown {
+                    shown = state
+                    _ = try? await self?.webView.evaluateJavaScript("showBridge('\(Self.name(of: state))')")
+                }
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    private static func name(of state: BridgeServer.State) -> String {
+        switch state {
+        case .listening: return "listening"
+        case .waitingForExtension: return "waiting"
+        case .failed: return "failed"
+        case .stopped: return "starting"
+        }
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        watchBridgeState()
+
         SFSafariExtensionManager.getStateOfSafariExtension(withIdentifier: extensionBundleIdentifier) { (state, error) in
             guard let state = state, error == nil else {
                 // Insert code to inform the user that something went wrong.

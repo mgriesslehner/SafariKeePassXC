@@ -57,6 +57,26 @@ button {
     font-size: 1em;
 }
 
+.bridge {
+    max-width: 30em;
+    margin: 0;
+    padding: 0.5em 0.9em;
+    border-radius: 8px;
+    font-size: 0.95em;
+}
+
+.bridge-listening {
+    color: color-mix(in srgb, currentColor 65%, transparent);
+}
+
+.bridge-waiting {
+    background: color-mix(in srgb, orange 18%, transparent);
+}
+
+.bridge-failed {
+    background: color-mix(in srgb, red 18%, transparent);
+}
+
 .setup {
     max-width: 30em;
     text-align: left;

@@ -688,6 +688,46 @@ struct SaveBannerTests {
     }
 }
 
+// MARK: - Native allowlists match background.js
+
+// The AppEx handler and the host router keep their own lists. If background.js
+// gets a new native action and one of them is forgotten, the feature just breaks.
+@Suite("native action lists")
+struct NativeActionListTests {
+
+    private func swiftSource(_ path: String) throws -> String {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+    }
+
+    // What background.js may send to the native side.
+    private func nativeActions() throws -> Set<String> {
+        let harness = try ScriptHarness(prelude: backgroundPrelude, script: "background.js")
+        let allowed = harness.json("[...POPUP_ACTIONS, ...CONTENT_ACTIONS]") as? [String] ?? []
+        // handled inside background.js, never forwarded as they are
+        let local: Set<String> = ["queue-save", "get-pending-save", "confirm-pending-save", "dismiss-pending-save"]
+        // set-login only comes from background.js itself (confirm-pending-save)
+        return Set(allowed).subtracting(local).union(["set-login"])
+    }
+
+    @Test func appExForwardsExactlyWhatBackgroundSends() throws {
+        let source = try swiftSource("SafariKeePassXC Extension/SafariWebExtensionHandler.swift")
+        let block = try #require(source.range(of: #"forwardedActions: Set<String> = \[[^\]]*\]"#, options: .regularExpression))
+        let listed = Set(source[block].matches(of: /"([a-z-]+)"/).map { String($0.1) })
+
+        // get-version is answered by the AppEx itself
+        #expect(listed == (try nativeActions()).subtracting(["get-version"]))
+    }
+
+    @Test func hostRouterKnowsEveryForwardedAction() throws {
+        let source = try swiftSource("SafariKeePassXC/KeePassXC/BridgeServer.swift")
+
+        for action in try nativeActions().subtracting(["get-version"]) {
+            #expect(source.contains("case \"\(action)\":"), "BridgeRouter has no case for \(action)")
+        }
+    }
+}
+
 // MARK: - popup.js: fill from the popup
 
 private let defaultTab = #"{ id: 5, url: "https://example.com/login" }"#

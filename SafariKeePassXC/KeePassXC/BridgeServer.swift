@@ -30,28 +30,77 @@ nonisolated enum BridgeSocket {
 
 actor BridgeServer {
 
+    enum State: Equatable {
+        case stopped
+        // The extension's container doesn't exist yet: Safari creates it the first
+        // time it runs the extension. We wait for it instead of creating it, the
+        // container belongs to macOS and the extension's sandbox.
+        case waitingForExtension
+        case listening
+        case failed(String)
+    }
+
     private static let maxMessageLength = 1024 * 1024
     // The extension sends its token right after connecting, so this is plenty.
     // Without it, a connection that never authenticates would stay open forever.
     static let handshakeTimeout: Duration = .seconds(5)
+    // How often to look for the container again, or to retry a failed start.
+    static let retryInterval: Duration = .seconds(2)
 
     private var listener: NWListener?
+    private var startTask: Task<Void, Never>?
+    private(set) var state: State = .stopped
 
     func start() {
-        guard listener == nil else { return }
+        guard listener == nil, startTask == nil else { return }
 
         if BridgeToken.generate() == nil {
             os_log(.error, "BridgeServer: token generation failed; all connections will be rejected")
         }
 
-        let directory = BridgeSocket.directoryFromHostApp()
+        startTask = Task { await self.startWhenPossible() }
+    }
+
+    func stop() {
+        startTask?.cancel()
+        startTask = nil
+        listener?.cancel()
+        listener = nil
+        state = .stopped
+        try? FileManager.default.removeItem(atPath: BridgeSocket.pathFromHostApp())
+    }
+
+    // Keeps trying until the listener runs: the container may only appear once the
+    // user turns the extension on, and a failed bind may succeed a moment later.
+    private func startWhenPossible() async {
+        var loggedWaiting = false
+        while !Task.isCancelled {
+            let directory = BridgeSocket.directoryFromHostApp()
+            if FileManager.default.fileExists(atPath: directory) {
+                if tryListen(in: directory) {
+                    startTask = nil
+                    return
+                }
+            } else {
+                if !loggedWaiting {
+                    os_log(.default, "BridgeServer: waiting for the extension's container at %{public}@", directory)
+                    loggedWaiting = true
+                }
+                state = .waitingForExtension
+            }
+            try? await Task.sleep(for: Self.retryInterval)
+        }
+    }
+
+    private func tryListen(in directory: String) -> Bool {
         let path = BridgeSocket.pathFromHostApp()
         // Remove a stale socket from a previous run; bind fails otherwise.
         try? FileManager.default.removeItem(atPath: path)
 
         guard FileManager.default.changeCurrentDirectoryPath(directory) else {
             os_log(.error, "BridgeServer: could not chdir to %{public}@", directory)
-            return
+            state = .failed("chdir")
+            return false
         }
 
         let parameters = NWParameters.tcp
@@ -62,18 +111,41 @@ actor BridgeServer {
             listener.newConnectionHandler = { connection in
                 Task { await Self.serve(connection) }
             }
+            // Binding errors only show up here, after start().
+            listener.stateUpdateHandler = { [weak self] newState in
+                Task { await self?.listenerChanged(listener, to: newState) }
+            }
             listener.start(queue: .global(qos: .userInitiated))
             self.listener = listener
-            os_log(.default, "BridgeServer listening at %{public}@", path)
+            return true
         } catch {
             os_log(.error, "BridgeServer failed to start: %{public}@", String(describing: error))
+            state = .failed(String(describing: error))
+            return false
         }
     }
 
-    func stop() {
-        listener?.cancel()
-        listener = nil
-        try? FileManager.default.removeItem(atPath: BridgeSocket.pathFromHostApp())
+    private func listenerChanged(_ changed: NWListener, to newState: NWListener.State) {
+        guard changed === listener else { return }
+        switch newState {
+        case .ready:
+            state = .listening
+            os_log(.default, "BridgeServer listening at %{public}@", BridgeSocket.pathFromHostApp())
+        case .failed(let error):
+            os_log(.error, "BridgeServer listener failed: %{public}@", String(describing: error))
+            state = .failed(String(describing: error))
+            changed.cancel()
+            listener = nil
+            // Try again, e.g. after the container was removed and recreated.
+            if startTask == nil {
+                startTask = Task {
+                    try? await Task.sleep(for: Self.retryInterval)
+                    await self.startWhenPossible()
+                }
+            }
+        default:
+            break
+        }
     }
 
     // MARK: Connection handling
