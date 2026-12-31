@@ -326,7 +326,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = "SafariKeePassXC Extension/SafariKeePassXC Extension.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2612301;
+				CURRENT_PROJECT_VERSION = 2612311;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = 7JA2A4L8LB;
 				ENABLE_APP_SANDBOX = YES;
@@ -351,7 +351,7 @@
 					"@executable_path/../../../../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.2.4;
+				MARKETING_VERSION = 1.2.5;
 				OTHER_LDFLAGS = (
 					"-framework",
 					SafariServices,
@@ -372,7 +372,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = "SafariKeePassXC Extension/SafariKeePassXC Extension.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2612301;
+				CURRENT_PROJECT_VERSION = 2612311;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = 7JA2A4L8LB;
 				ENABLE_APP_SANDBOX = YES;
@@ -397,7 +397,7 @@
 					"@executable_path/../../../../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.2.4;
+				MARKETING_VERSION = 1.2.5;
 				OTHER_LDFLAGS = (
 					"-framework",
 					SafariServices,
@@ -545,7 +545,7 @@
 				CODE_SIGN_ENTITLEMENTS = SafariKeePassXC/SafariKeePassXC.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 2612301;
+				CURRENT_PROJECT_VERSION = 2612311;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = 7JA2A4L8LB;
 				ENABLE_APP_SANDBOX = NO;
@@ -560,7 +560,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.2.4;
+				MARKETING_VERSION = 1.2.5;
 				OTHER_LDFLAGS = (
 					"-framework",
 					SafariServices,
@@ -587,7 +587,7 @@
 				CODE_SIGN_ENTITLEMENTS = SafariKeePassXC/SafariKeePassXC.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 2612301;
+				CURRENT_PROJECT_VERSION = 2612311;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = 7JA2A4L8LB;
 				ENABLE_APP_SANDBOX = NO;
@@ -602,7 +602,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.2.4;
+				MARKETING_VERSION = 1.2.5;
 				OTHER_LDFLAGS = (
 					"-framework",
 					SafariServices,
@@ -631,7 +631,7 @@
 				DEVELOPMENT_TEAM = 7JA2A4L8LB;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 26.5;
-				MARKETING_VERSION = 1.2.4;
+				MARKETING_VERSION = 1.2.5;
 				PRODUCT_BUNDLE_IDENTIFIER = at.griesslehner.SafariKeePassXCTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -653,7 +653,7 @@
 				DEVELOPMENT_TEAM = 7JA2A4L8LB;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 26.5;
-				MARKETING_VERSION = 1.2.4;
+				MARKETING_VERSION = 1.2.5;
 				PRODUCT_BUNDLE_IDENTIFIER = at.griesslehner.SafariKeePassXCTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
